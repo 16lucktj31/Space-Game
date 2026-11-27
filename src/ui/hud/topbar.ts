@@ -126,7 +126,7 @@ export function initTopbar(ui: UI, root: HTMLElement): TopbarApi {
     return b;
   };
   const btnResearch = navBtn('btn-research', 'research', 'Research', 'R', 'Open the technology tree and choose what your scientists work on.', () => ui.openScreen('research'));
-  const btnDesigner = navBtn('btn-designer', 'designer', 'Ships', 'D', 'Open the ship designer: combine a hull with weapons and utilities to create your own ship classes.', () => ui.openScreen('designer'));
+  const btnDesigner = navBtn('btn-designer', 'designer', 'Ships', 'B', 'Open the ship designer: combine a hull with weapons and utilities to create your own ship classes.', () => ui.openScreen('designer'));
   const diploBadge = h('span', { class: 'nav-badge hidden' });
   const btnDiplomacy = btn(ui, [icon('diplomacy'), h('span', { class: 'nav-label', text: 'Diplomacy' }), kbd('P'), diploBadge], () => ui.openScreen('diplomacy'), { id: 'btn-diplomacy', class: 'nav-btn hud-el' });
   tip(btnDiplomacy, () => {

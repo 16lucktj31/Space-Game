@@ -14,7 +14,7 @@ export const SHORTCUT_HELP: [string[], string][] = [
   [['Shift', '+Enter'], 'End the turn right away, even if something is waiting'],
   [['Space', 'Tab'], 'Select the next fleet that can still move and has no orders'],
   [['R'], 'Research screen'],
-  [['D'], 'Ship designer'],
+  [['B'], 'Ship designer (blueprints)'],
   [['P'], 'Diplomacy screen'],
   [['V'], 'Victory progress'],
   [['C'], 'Jump to your capital'],
@@ -113,7 +113,7 @@ export function initShortcuts(ui: UI, endTurn: EndTurnApi, topbar: TopbarApi, ex
     if (ev.repeat) return;
     switch (k.toLowerCase()) {
       case 'r': done(); open('research'); return;
-      case 'd': done(); open('designer'); return;
+      case 'b': done(); open('designer'); return; // not D: W/A/S/D pan the map
       case 'p': done(); open('diplomacy'); return;
       case 'v': done(); topbar.toggleVictory(); return;
       case 'c': done(); capital(); return;

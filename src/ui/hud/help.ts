@@ -55,7 +55,7 @@ const SECTIONS: Section[] = [
   { id: 'ships', title: 'Ships & counters', icon: 'ship', body: () => [
     p('Ships travel in ', b('fleets'), ' (a fleet can be a single ship). Click a fleet to select it and ', b('right-click'), ' a hex to send it there. Fleets on the same hex can be merged, and a fleet can be split.'),
     p('There are six hull classes, from small to huge: Scout, Frigate, Destroyer, Cruiser, Carrier and Dreadnought. Bigger hulls are tougher and carry more weapons, but are slower and cost more. You start with the two smallest; research unlocks the rest.'),
-    p('In the ', b('ship designer'), ' (', kbd('D'), ') you combine a hull with weapons and utilities to make your own ship classes. Every ship has three layers of protection, and damage always goes through them in this order: ',
+    p('In the ', b('ship designer'), ' (', kbd('B'), ') you combine a hull with weapons and utilities to make your own ship classes. Every ship has three layers of protection, and damage always goes through them in this order: ',
       h('b', { style: `color:${COLOR.shields}`, text: `${ICON.shields} Shields` }), ' → ', h('b', { style: `color:${COLOR.armour}`, text: `${ICON.armour} Armour` }), ' → ', h('b', { style: `color:${COLOR.hull}`, text: `${ICON.hull} Hull` }),
       '. A ship is destroyed when its hull reaches zero. Shields refill after every battle; armour and hull damage stay until the ship is repaired at one of your colonies.'),
     h('h3', { text: 'The counter system' }),
