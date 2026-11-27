@@ -462,10 +462,12 @@ export function removeShip(state: GameState, shipId: Id): void {
 
   // the fleet is gone: forget it everywhere
   delete state.fleets[fleet.id];
-  for (const battle of state.pendingBattles) {
+  state.pendingBattles = state.pendingBattles.filter((battle) => {
+    if (!battle.attackerFleetIds.includes(fleet.id)) return true;
     battle.attackerFleetIds = battle.attackerFleetIds.filter((id) => id !== fleet.id);
-  }
-  state.pendingBattles = state.pendingBattles.filter((b) => b.attackerFleetIds.length > 0);
+    // a battle that has just lost its last attacker is off
+    return battle.attackerFleetIds.length > 0;
+  });
 }
 
 /** Voluntarily scrap a ship. */

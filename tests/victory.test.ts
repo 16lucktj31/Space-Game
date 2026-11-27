@@ -29,8 +29,9 @@ describe('elimination', () => {
     const mine = addFleet(s, 0, { q: 0, r: 1 }, 2);
     addFleet(s, 1, { q: 1, r: 1 }, 3);
     addFleet(s, 1, { q: 2, r: 1 }, 1, false);
+    const raiders = addFleet(s, 2, { q: -1, r: 1 }, 1);
     s.pendingBattles.push({ id: 'b1', attacker: 1, defender: 0, attackerFleetIds: [], fromHex: { q: 1, r: 1 }, hex: { q: 0, r: 1 } });
-    s.pendingBattles.push({ id: 'b2', attacker: 2, defender: 0, attackerFleetIds: [], fromHex: { q: 1, r: 1 }, hex: { q: 0, r: 1 } });
+    s.pendingBattles.push({ id: 'b2', attacker: 2, defender: 0, attackerFleetIds: [raiders.id], fromHex: { q: -1, r: 1 }, hex: { q: 0, r: 1 } });
     aiPropose(s, 1, 0, 'pact');
     expect(pendingProposals(s, 0)).toHaveLength(1);
     for (const x of sys) if (x.owner === 1) { x.owner = 2; }
@@ -39,7 +40,7 @@ describe('elimination', () => {
     expect(Object.values(s.ships).some((x) => x.owner === 1)).toBe(false);
     expect(Object.values(s.fleets).some((x) => x.owner === 1)).toBe(false);
     expect(s.fleets[mine.id].shipIds).toHaveLength(2);
-    expect(Object.keys(s.ships)).toHaveLength(2);
+    expect(Object.keys(s.ships)).toHaveLength(3);
     expect(s.pendingBattles.map((b) => b.id)).toEqual(['b2']);
     expect(pendingProposals(s, 0)).toHaveLength(0);
     for (const p of s.players) expect(eventsFor(s, p.id, 'eliminated')).toHaveLength(1);

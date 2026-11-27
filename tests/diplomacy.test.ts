@@ -316,6 +316,7 @@ describe('situational modifiers', () => {
 
   it('rewards long peace up to a cap and resets after a war', () => {
     const s = makeState(['coloniser']);
+    tickDiplomacy(s); // relations exist from turn 1
     s.turn = 35;
     tickDiplomacy(s);
     expect(mod(s, 1, 0, REASON.longPeace)).toBe(3);
