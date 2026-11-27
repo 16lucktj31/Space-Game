@@ -491,7 +491,7 @@ export function createResearchScreen(ui: UI): Screen {
     const income = h('div', { class: 'rs-income' },
       h('div', { class: 'rs-income-num' }, h('span', { class: 'c-research', text: ICON.research }), ` +${fmt(r)}`),
       h('div', { class: 'rs-income-label' }, 'research per turn', h('br'),
-        h('span', { class: 'faint', text: 'from your colonies and Research Labs' })),
+        h('span', { class: 'faint', text: 'from all your colonies' })),
     );
 
     let now: HTMLElement;

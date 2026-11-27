@@ -48,8 +48,8 @@ export function createDiplomacyScreen(ui: UI): Screen {
   let root: HTMLElement | null = null;
   let body!: HTMLElement;
   let modal: Modal | null = null;
-  const results: Record<number, { text: string; good: boolean }> = {};
-  let proposalResult: { text: string; good: boolean } | null = null;
+  const results: Record<number, { text: string; good: boolean; status: DiploStatus; turn: number }> = {};
+  let proposalResult: { text: string; kind: 'good' | 'bad' | 'info'; turn: number } | null = null;
 
   const rerender = (): void => { ui.refresh(); render(); };
 
@@ -74,10 +74,10 @@ export function createDiplomacyScreen(ui: UI): Screen {
       );
     return h('div', { class: 'dp-victory' },
       h('div', { class: 'dp-victory-label' }, h('div', { text: 'Ways to win' }), h('span', { text: 'and where you stand' })),
-      tile('conquest', 'war', 'Conquest', 'Leave every rival with no colonies', gone / Math.max(1, v.conquest.rivalsTotal),
+      tile('conquest', 'war', 'Conquest', 'Eliminate every rival', gone / Math.max(1, v.conquest.rivalsTotal),
         `${gone} of ${v.conquest.rivalsTotal} rivals eliminated`),
-      tile('science', 'project', 'Science', 'Research Dyson Theory, build the Dyson Sphere', sciFrac, sciText),
-      tile('dominance', 'star', 'Dominance', `Own ${v.dominance.needed} of the galaxy's ${v.dominance.total} star systems`, v.dominance.owned / Math.max(1, v.dominance.needed),
+      tile('science', 'project', 'Science', 'Build the Dyson Sphere', sciFrac, sciText),
+      tile('dominance', 'star', 'Dominance', `Own ${v.dominance.needed} of ${v.dominance.total} star systems`, v.dominance.owned / Math.max(1, v.dominance.needed),
         `You own ${v.dominance.owned} — ${Math.max(0, v.dominance.needed - v.dominance.owned)} more to go`),
     );
   }
@@ -85,10 +85,11 @@ export function createDiplomacyScreen(ui: UI): Screen {
   // ───────────────────────────── incoming proposals ─────────────────────────────
   function proposals(): HTMLElement | null {
     const list = pendingProposals(ui.game, HUMAN).filter((p) => ui.game.players[p.from]);
+    if (proposalResult && proposalResult.turn !== ui.game.turn) proposalResult = null;
     if (!list.length && !proposalResult) return null;
     const banner = proposalResult
-      ? h('div', { class: `dp-result ${proposalResult.good ? 'good' : 'bad'}`, attrs: { role: 'status' } },
-        icon(proposalResult.good ? 'check' : 'close', undefined, 12), h('span', { text: proposalResult.text }))
+      ? h('div', { class: `dp-result ${proposalResult.kind}`, attrs: { role: 'status' } },
+        icon(proposalResult.kind === 'good' ? 'check' : 'close', undefined, 12), h('span', { text: proposalResult.text }))
       : null;
     return h('div', { class: 'dp-proposals' },
       list.length ? h('div', { class: 'dp-proposals-title' }, h('span', { class: 'dp-dot' }), `${list.length} offer${list.length === 1 ? '' : 's'} waiting for your answer`) : null,
@@ -100,12 +101,11 @@ export function createDiplomacyScreen(ui: UI): Screen {
           const res = respondToProposal(ui.game, pr.id, accept);
           const good = accept && res.accepted;
           proposalResult = {
-            good: accept ? res.accepted : false,
+            kind: !accept ? 'info' : res.accepted ? 'good' : 'bad', turn: ui.game.turn,
             text: accept
               ? (res.accepted ? `${res.reason} — ${peace ? `you are now at peace with ${from.name}` : `you now have a pact with ${from.name}`}.` : `${from.name}: ${res.reason}.`)
               : `You declined ${from.name}'s offer.`,
           };
-          if (!accept) proposalResult.good = false;
           ui.audio.play(good || !accept ? 'notify' : 'error');
           ui.toast(proposalResult.text, good ? 'good' : accept ? 'bad' : 'info');
           rerender();
@@ -129,7 +129,7 @@ export function createDiplomacyScreen(ui: UI): Screen {
 
   // ───────────────────────────── actions ─────────────────────────────
   function showResult(them: Player, good: boolean, text: string): void {
-    results[them.id] = { good, text };
+    results[them.id] = { good, text, status: getStatus(ui.game, HUMAN, them.id), turn: ui.game.turn };
     ui.audio.play(good ? 'notify' : 'error');
     ui.toast(text, good ? 'good' : 'bad');
     rerender();
@@ -159,7 +159,7 @@ export function createDiplomacyScreen(ui: UI): Screen {
         onConfirm: () => {
           declareWar(state, HUMAN, them.id);
           const ok = getStatus(state, HUMAN, them.id) === 'war';
-          results[them.id] = { good: false, text: ok ? `You declared war on ${them.name}.` : 'War could not be declared.' };
+          results[them.id] = { good: false, text: ok ? `You declared war on ${them.name}.` : 'War could not be declared.', status: getStatus(state, HUMAN, them.id), turn: state.turn };
           ui.audio.play(ok ? 'notify' : 'error');
           ui.toast(results[them.id].text, 'bad');
           ui.emit('hint', 'war-declared');
@@ -225,7 +225,8 @@ export function createDiplomacyScreen(ui: UI): Screen {
     const attCls = att <= -15 ? 'bad' : att >= 15 ? 'good' : '';
     const pos = (att + 100) / 2;
     const fillLeft = Math.min(50, pos); const fillW = Math.abs(pos - 50);
-    const res = results[p.id];
+    let res: typeof results[number] | undefined = results[p.id];
+    if (res && (res.status !== status || res.turn !== state.turn)) { delete results[p.id]; res = undefined; }
 
     const actions = diplomacyActions(state, HUMAN, p.id).map((a) => {
       const btn = h('button', {

@@ -111,3 +111,5 @@
 .dp-warning { margin: 0 0 10px; padding: 8px 10px; border-radius: 4px; border: 1px solid rgba(255, 200, 87, 0.6); background: rgba(255, 200, 87, 0.1); color: #ffe2a3; }
 .dp-consequences { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: 13px; }
 .dp-consequences li { margin-bottom: 2px; }
+
+.dp-result.info { color: var(--text); border-color: var(--line-strong); background: rgba(77, 184, 255, 0.08); }
