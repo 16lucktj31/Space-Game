@@ -40,7 +40,7 @@ export const AREA_DEFENCE_RANGE = 1;
 
 /** Fighter damage multiplier against big hulls (size >= FIGHTER_BIG_SIZE) and small hulls (size <= FIGHTER_SMALL_SIZE). */
 export const FIGHTER_BIG_SIZE = 4;
-export const FIGHTER_BIG_BONUS = 1.3;
+export const FIGHTER_BIG_BONUS = 1.35;
 export const FIGHTER_SMALL_SIZE = 2;
 export const FIGHTER_SMALL_PENALTY = 0.6;
 

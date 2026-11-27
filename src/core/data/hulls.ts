@@ -13,7 +13,7 @@ export const HULLS: Record<HullId, HullDef> = {
     description: 'Cheap, nimble warship. The backbone of early fleets.',
   },
   destroyer: {
-    id: 'destroyer', name: 'Destroyer', size: 3, hull: 200, armour: 12, shields: 12, speed: 4, tacticalSpeed: 3,
+    id: 'destroyer', name: 'Destroyer', size: 3, hull: 196, armour: 12, shields: 12, speed: 4, tacticalSpeed: 3,
     sensorRange: 2, evasion: 10, weaponSlots: 3, utilitySlots: 2, cost: 110, upkeep: 3,
     description: 'Versatile escort with room for defensive utilities.',
   },
@@ -28,7 +28,7 @@ export const HULLS: Record<HullId, HullDef> = {
     description: 'Launches fighter wings that savage large ships. The only hull that can carry fighters.',
   },
   dreadnought: {
-    id: 'dreadnought', name: 'Dreadnought', size: 6, hull: 1100, armour: 70, shields: 70, speed: 2, tacticalSpeed: 2,
+    id: 'dreadnought', name: 'Dreadnought', size: 6, hull: 1060, armour: 70, shields: 70, speed: 2, tacticalSpeed: 2,
     sensorRange: 2, evasion: 0, weaponSlots: 6, utilitySlots: 4, cost: 450, upkeep: 10,
     description: 'A slow, colossal battleship bristling with weapons.',
   },

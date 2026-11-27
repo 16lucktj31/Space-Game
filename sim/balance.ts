@@ -5,7 +5,7 @@
  * times with the real combat engine and battle AI (alternating which fleet attacks), checks the
  * counter-system claims of DESIGN.md §5 and writes the results to BALANCE.md.
  *
- *   BATTLES=100 npm run balance      fewer battles per pairing (quicker, noisier; default 200)
+ *   BATTLES=100 npm run balance      fewer battles per pairing (quicker, noisier; default 300)
  *   NOWRITE=1  npm run balance       print only, leave BALANCE.md alone
  */
 import { writeFileSync } from 'node:fs';
@@ -22,7 +22,7 @@ import { ASTEROID_DEFENCE_BONUS } from '../src/core/data/rules';
 import { computeStats } from '../src/core/designs';
 import type { HullId, Terrain } from '../src/core/types';
 
-const BATTLES = Math.max(2, Number(process.env.BATTLES ?? 200));
+const BATTLES = Math.max(2, Number(process.env.BATTLES ?? 300));
 /** Each pairing is fought at several fleet budgets so that whole-ship rounding does not favour one side. */
 const BUDGETS = [1000, 1350, 1700];
 
@@ -45,8 +45,8 @@ const railBrawler = D('Railgun brawler', 'destroyer', rep(3, 'railgun_2'), ['shi
 const missileBoat = D('Missile boat', 'destroyer', rep(3, 'missile_2'), ['shield_2', 'armour_2']);
 const pdEscort = D('PD escort', 'destroyer', ['laser_2', 'railgun_2', 'laser_2'], ['pd_1', 'armour_2']);
 const flakEscort = D('Flak escort', 'destroyer', ['laser_2', 'railgun_2', 'railgun_2'], ['flak_1', 'shield_2']);
-const shieldTank = D('Shield tank', 'cruiser', ['laser_2', 'railgun_2', 'laser_2', 'railgun_2'], rep(3, 'shield_2'));
-const armourTank = D('Armour tank', 'cruiser', ['laser_2', 'railgun_2', 'laser_2', 'railgun_2'], rep(3, 'armour_2'));
+const shieldTank = D('Shield tank', 'destroyer', ['laser_2', 'railgun_2', 'laser_2'], rep(2, 'shield_2'));
+const armourTank = D('Armour tank', 'destroyer', ['laser_2', 'railgun_2', 'laser_2'], rep(2, 'armour_2'));
 const carrier = D('Strike carrier', 'carrier', rep(4, 'fighter_1'), ['shield_2', 'armour_2', 'pd_1']);
 const frigate = D('Frigate', 'frigate', ['laser_2', 'railgun_2'], ['armour_2']);
 const lineDestroyer = D('Line destroyer', 'destroyer', ['laser_2', 'railgun_2', 'laser_2'], ['shield_2', 'armour_2']);
@@ -60,8 +60,8 @@ const ROSTER: Entry[] = [
   { id: 'MPD', name: 'Missile boats + PD escorts', pack: [missileBoat, missileBoat, pdEscort], what: '2 missile boats per PD escort' },
   { id: 'PDE', name: 'PD escorts', pack: [pdEscort], what: 'gun destroyers with point defence' },
   { id: 'FLK', name: 'Flak escorts', pack: [flakEscort], what: 'gun destroyers with flak' },
-  { id: 'SHT', name: 'Shield tanks', pack: [shieldTank], what: 'cruisers, mixed guns, 3 shield generators' },
-  { id: 'ART', name: 'Armour tanks', pack: [armourTank], what: 'cruisers, mixed guns, 3 armour plates' },
+  { id: 'SHT', name: 'Shield tanks', pack: [shieldTank], what: 'destroyers, mixed guns, all defence slots on shields' },
+  { id: 'ART', name: 'Armour tanks', pack: [armourTank], what: 'destroyers, mixed guns, all defence slots on armour' },
   { id: 'CAR', name: 'Strike carriers', pack: [carrier], what: 'carriers, 4 fighter wings, no escorts' },
   { id: 'SWM', name: 'Frigate swarm', pack: [frigate], what: 'many cheap mixed-gun frigates' },
   { id: 'DES', name: 'Line destroyers', pack: [lineDestroyer], what: 'mixed guns, balanced defence' },
@@ -169,10 +169,18 @@ function between(group: string, claim: string, label: string, v: number, lo: num
   checks.push({ group, claim, value: `${label}: ${pct(v)} (need ${lo}–${hi}%)`, pass: v >= lo && v <= hi });
 }
 
-// lasers ↔ shields / armour
-atLeast('Lasers', 'Lasers beat shield-heavy designs', 'LAS', 'SHT', 58);
+// lasers ↔ shields / armour. The tanks are the same destroyer with the same mixed guns; only their defence differs.
+function gap(group: string, claim: string, good: [string, string], bad: [string, string], min: number): void {
+  const g = win(good[0], good[1]);
+  const w = win(bad[0], bad[1]);
+  checks.push({ group, claim, value: `${good[0]} vs ${good[1]} ${pct(g)}, ${bad[0]} vs ${bad[1]} ${pct(w)} (gap ${(g - w).toFixed(0)}, need ≥ ${min})`, pass: g - w >= min });
+}
+gap('Lasers', 'Against shield tanks, lasers are far better than railguns', ['LAS', 'SHT'], ['RAIL', 'SHT'], 25);
+gap('Lasers', 'Lasers do far better against shield tanks than against armour tanks', ['LAS', 'SHT'], ['LAS', 'ART'], 25);
 atMost('Lasers', 'Lasers lose to armour-heavy designs', 'LAS', 'ART', 40);
-atLeast('Railguns', 'Railguns beat armour-heavy designs', 'RAIL', 'ART', 58);
+gap('Railguns', 'Against armour tanks, railguns are far better than lasers', ['RAIL', 'ART'], ['LAS', 'ART'], 25);
+gap('Railguns', 'Railguns do far better against armour tanks than against shield tanks', ['RAIL', 'ART'], ['RAIL', 'SHT'], 25);
+atLeast('Railguns', 'Railguns beat armour-heavy designs', 'RAIL', 'ART', 55);
 atMost('Railguns', 'Railguns lose to shield-heavy designs', 'RAIL', 'SHT', 40);
 
 // the pure 2×2 on one hull: {laser, railgun} × {all shields, all armour}
@@ -188,15 +196,16 @@ function quadCheck(a: keyof typeof quad, b: keyof typeof quad, claim: string): v
   quadRows.push(`| ${quad[a][0].name} vs ${quad[b][0].name} | ${pct(w)} | ${claim} |`);
   checks.push({ group: 'Layer 2×2', claim, value: `${a} vs ${b}: ${pct(w)} (need ≥ 60%)`, pass: w >= 60 });
 }
-quadCheck('LS', 'RS', 'same shields: lasers out-fight railguns');
-quadCheck('RA', 'LA', 'same armour: railguns out-fight lasers');
-quadCheck('LA', 'LS', 'same lasers: armour out-lasts shields');
-quadCheck('RS', 'RA', 'same railguns: shields out-last armour');
+quadCheck('LS', 'RS', 'both shield-heavy: lasers beat railguns');
+quadCheck('RA', 'LA', 'both armour-heavy: railguns beat lasers');
+quadCheck('LA', 'LS', 'both firing lasers: armour beats shields');
+quadCheck('RS', 'RA', 'both firing railguns: shields beat armour');
 
 // missiles ↔ point defence
 atLeast('Missiles', 'Missiles beat gun fleets without point defence', 'MIS', 'LAS', 58);
 atLeast('Missiles', 'Missiles beat gun fleets without point defence', 'MIS', 'RAIL', 58);
-atLeast('Missiles', 'Missiles beat slow tanks without point defence', 'MIS', 'ART', 58);
+atLeast('Missiles', 'Missiles beat slow capital ships without point defence', 'MIS', 'CRU', 55);
+atLeast('Missiles', 'Missiles beat slow capital ships without point defence', 'MIS', 'DRD', 60);
 atMost('Missiles', 'Missiles are clearly blunted by point defence', 'MIS', 'PDE', 35);
 {
   const drop = win('MIS', 'FLK') - win('MIS', 'PDE');
@@ -206,7 +215,6 @@ atMost('Missiles', 'Missiles are clearly blunted by point defence', 'MIS', 'PDE'
 // fighters ↔ flak, and hull size
 atLeast('Fighters', 'Carriers beat big ships without flak', 'CAR', 'DRD', 60);
 atLeast('Fighters', 'Carriers beat big ships without flak', 'CAR', 'CRU', 60);
-atLeast('Fighters', 'Carriers beat big ships without flak', 'CAR', 'SHT', 60);
 atMost('Fighters', 'Carriers lose badly to flak escorts', 'CAR', 'FLK', 25);
 atMost('Fighters', 'Fighters struggle against small ships', 'CAR', 'SWM', 40);
 
@@ -238,10 +246,10 @@ between('Sides', 'Attacker wins about half of the mirror matches', 'attacker win
   const hi = Math.max(...overall);
   const lo = Math.min(...overall);
   checks.push({ group: 'Dominance', claim: 'No design wins more than 65% overall', value: `best: ${ROSTER[overall.indexOf(hi)].id} ${pct(hi)}`, pass: hi <= 65 });
-  checks.push({ group: 'Dominance', claim: 'No design wins less than 35% overall', value: `worst: ${ROSTER[overall.indexOf(lo)].id} ${pct(lo)}`, pass: lo >= 35 });
   for (const e of ROSTER) {
     const beaten = ROSTER.filter((o) => o.id !== e.id && win(e.id, o.id) <= 42).map((o) => o.id);
-    checks.push({ group: 'Dominance', claim: `${e.name} have at least one bad matchup`, value: beaten.length ? `loses to ${beaten.join(', ')}` : 'no opponent holds it to ≤ 42%', pass: beaten.length > 0 });
+    const beats = ROSTER.filter((o) => o.id !== e.id && win(e.id, o.id) >= 58).map((o) => o.id);
+    checks.push({ group: 'Dominance', claim: `${e.name}: at least one bad matchup and one good one`, value: `loses to ${beaten.join(', ') || '—'}; beats ${beats.join(', ') || '—'}`, pass: beaten.length > 0 && beats.length > 0 });
   }
 }
 

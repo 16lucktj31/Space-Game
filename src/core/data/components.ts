@@ -37,14 +37,14 @@ function utility(
 const LIST: ComponentDef[] = [
   // ── lasers: medium range, accurate ──
   weapon('laser_1', 'Pulse Laser', 'chemical', 'laser', 11, 3, 85, 1, 12, 'Basic beam weapon.', true),
-  weapon('laser_2', 'Fusion Beam', 'fusion', 'laser', 17, 3, 85, 1, 22, 'Fusion-pumped beam.'),
-  weapon('laser_3', 'Antimatter Lance', 'antimatter', 'laser', 25, 4, 88, 1, 36, 'Focused annihilation beam.'),
-  weapon('laser_4', 'Singularity Beam', 'exotic', 'laser', 35, 4, 90, 1, 54, 'Bends space to burn through shields.'),
+  weapon('laser_2', 'Fusion Beam', 'fusion', 'laser', 18, 3, 85, 1, 22, 'Fusion-pumped beam.'),
+  weapon('laser_3', 'Antimatter Lance', 'antimatter', 'laser', 26, 4, 88, 1, 36, 'Focused annihilation beam.'),
+  weapon('laser_4', 'Singularity Beam', 'exotic', 'laser', 37, 4, 90, 1, 54, 'Bends space to burn through shields.'),
   // ── railguns: short range, punchy ──
   weapon('railgun_1', 'Mass Driver', 'chemical', 'railgun', 13, 2, 75, 1, 12, 'Hurls metal slugs at close range.', true),
-  weapon('railgun_2', 'Coilgun', 'fusion', 'railgun', 20, 2, 78, 1, 20, 'Electromagnetic slug thrower.'),
-  weapon('railgun_3', 'Gauss Cannon', 'antimatter', 'railgun', 29, 3, 80, 1, 33, 'Hypervelocity penetrator.'),
-  weapon('railgun_4', 'Graviton Driver', 'exotic', 'railgun', 41, 3, 82, 1, 50, 'Fires slugs along a gravity rail.'),
+  weapon('railgun_2', 'Coilgun', 'fusion', 'railgun', 21, 2, 78, 1, 20, 'Electromagnetic slug thrower.'),
+  weapon('railgun_3', 'Gauss Cannon', 'antimatter', 'railgun', 30, 3, 80, 1, 33, 'Hypervelocity penetrator.'),
+  weapon('railgun_4', 'Graviton Driver', 'exotic', 'railgun', 42, 3, 82, 1, 50, 'Fires slugs along a gravity rail.'),
   // ── missiles: long range, slow reload ──
   weapon('missile_1', 'Chemical Missile', 'chemical', 'missile', 22, 5, 80, 2, 16, 'Long-range guided warhead.'),
   weapon('missile_2', 'Fusion Torpedo', 'fusion', 'missile', 34, 6, 80, 2, 28, 'Fusion-tipped torpedo.'),
