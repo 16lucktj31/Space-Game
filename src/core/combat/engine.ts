@@ -139,7 +139,7 @@ export function splitDamage(
   raw: number, type: WeaponType, bypass: number, shieldsWork: boolean,
 ): { shields: number; armour: number; hull: number } {
   const mult = COUNTER_TABLE[type];
-  let direct = raw * bypass;          // goes straight to armour
+  const direct = raw * bypass;        // goes straight to armour
   let shielded = raw - direct;        // has to get through the shields first
   let sh = 0;
   if (shieldsWork && layers.shields > 0 && shielded > 0) {
@@ -155,7 +155,6 @@ export function splitDamage(
     else { ar = layers.armour; rest -= layers.armour / mult.armour; }
   }
   const hu = rest > 0 ? Math.min(layers.hull, rest * mult.hull) : 0;
-  direct = 0;
   return { shields: sh, armour: ar, hull: hu };
 }
 
