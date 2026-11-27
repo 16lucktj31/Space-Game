@@ -13,7 +13,7 @@ export * from './types';
 export * from './constants';
 export {
   unitById, unitAt, livingUnits, terrainAt, dirBetween, arcOf, arcFromPositions, hitChance, interceptChance, flakReduction,
-  fighterSizeMultiplier, shieldsActive, splitDamage, legalMoves, movePath, moveUnit, moveUnitPath, previewAttack, attack,
+  fighterSizeMultiplier, shieldsActive, splitDamage, legalMoves, reachable, movePath, moveUnit, moveUnitPath, previewAttack, attack,
   endSideTurn, canRetreat, retreat, isOver,
 } from './engine';
 export { createBattle, createBattleFromUnits, gridHex, hexToCell } from './setup';

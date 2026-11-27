@@ -58,7 +58,8 @@ export function unitAt(battle: BattleState, hex: Hex): BattleUnit | undefined {
   return undefined;
 }
 
-export const terrainAt = (battle: BattleState, hex: Hex): BattleTerrain | undefined => battle.grid.cells[key(hex)];
+export const terrainAt = (battle: BattleState, hex: Hex): BattleTerrain | undefined =>
+  battle.grid.cells[inIndexRange(hex.q, hex.r) ? keyAt(hex.q, hex.r) : key(hex)];
 
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
@@ -160,44 +161,88 @@ export function splitDamage(
 
 // ───────────────────────────── movement ─────────────────────────────
 
-interface MoveSearch { cost: Record<HexKey, number>; prev: Record<HexKey, HexKey | null> }
+// Move search works on integer hex indices (string keys are only built for the hexes that end up in
+// the answer); the scratch arrays are module-level and reused, results are copied out before returning.
+const OFF = 32;
+const SPAN = 64;
+const hexIndex = (q: number, r: number): number => (q + OFF) * SPAN + (r + OFF);
+const inIndexRange = (q: number, r: number): boolean => q >= -OFF && q < OFF && r >= -OFF && r < OFF;
+const KEY_TABLE: string[] = [];
+function keyAt(q: number, r: number): HexKey {
+  const i = hexIndex(q, r);
+  return KEY_TABLE[i] ?? (KEY_TABLE[i] = `${q},${r}`);
+}
+const DIR_Q = DIRS.map((d) => d.q);
+const DIR_R = DIRS.map((d) => d.r);
+const S_COST = new Int16Array(SPAN * SPAN).fill(-1);
+const S_PREV = new Int16Array(SPAN * SPAN).fill(-1);
+const S_BLOCKED = new Uint8Array(SPAN * SPAN);
 
-/** Cheapest movement cost to every hex the unit can reach with its speed (includes its own hex at 0). */
-function searchMoves(battle: BattleState, unit: BattleUnit): MoveSearch {
-  const start = key(unit.pos);
-  const cost: Record<HexKey, number> = { [start]: 0 };
-  const prev: Record<HexKey, HexKey | null> = { [start]: null };
+/** One reachable hex of a move search. `prev` = index (into the same list) of the hex it is entered from, −1 for the start. */
+export interface Reachable { hex: Hex; cost: number; prev: number }
+
+/**
+ * Cheapest movement cost to every hex the unit can reach with its speed. Entry 0 is its own hex (cost 0).
+ * Ignores whose turn it is and whether the unit has already moved.
+ */
+export function reachable(battle: BattleState, unit: BattleUnit): Reachable[] {
+  const out: Reachable[] = [{ hex: { q: unit.pos.q, r: unit.pos.r }, cost: 0, prev: -1 }];
   const budget = unit.tacticalSpeed;
-  if (budget <= 0) return { cost, prev };
-  const blocked: Record<HexKey, 1> = {};
-  for (const u of battle.units) if (u.alive && u !== unit) blocked[key(u.pos)] = 1;
+  if (budget <= 0 || !inIndexRange(unit.pos.q, unit.pos.r)) return out;
   const cells = battle.grid.cells;
-  // costs are small integers, so a bucket queue is all Dijkstra needs
-  const buckets: Hex[][] = [];
+  const blockedIdx: number[] = [];
+  for (const u of battle.units) {
+    if (!u.alive || u === unit || !inIndexRange(u.pos.q, u.pos.r)) continue;
+    const i = hexIndex(u.pos.q, u.pos.r);
+    S_BLOCKED[i] = 1;
+    blockedIdx.push(i);
+  }
+  // S_COST holds the best cost per hex, S_PREV the position in `out` of the entry with that cost.
+  // Costs are small integers, so a bucket queue is all Dijkstra needs.
+  const touched: number[] = [hexIndex(unit.pos.q, unit.pos.r)];
+  S_COST[touched[0]] = 0;
+  S_PREV[touched[0]] = 0;
+  const buckets: number[][] = [];
   for (let i = 0; i <= budget; i++) buckets.push([]);
-  buckets[0].push(unit.pos);
+  buckets[0].push(0);
   for (let c = 0; c < budget; c++) {
     const bucket = buckets[c];
-    for (let i = 0; i < bucket.length; i++) {
-      const h = bucket[i];
-      const hk = key(h);
-      if (cost[hk] !== c) continue; // stale entry
+    for (let bi = 0; bi < bucket.length; bi++) {
+      const oi = bucket[bi];
+      const node = out[oi];
+      if (node.cost !== c || S_PREV[hexIndex(node.hex.q, node.hex.r)] !== oi) continue; // superseded entry
       for (let d = 0; d < 6; d++) {
-        const n = { q: h.q + DIRS[d].q, r: h.r + DIRS[d].r };
-        const nk = key(n);
-        const t = cells[nk];
-        if (t === undefined || blocked[nk]) continue;
+        const q = node.hex.q + DIR_Q[d];
+        const r = node.hex.r + DIR_R[d];
+        if (!inIndexRange(q, r)) continue;
+        const ni = hexIndex(q, r);
+        if (S_BLOCKED[ni]) continue;
+        const old = S_COST[ni];
+        if (old >= 0 && old <= c + 1) continue; // cannot be improved (every step costs at least 1)
+        const t = cells[keyAt(q, r)];
+        if (t === undefined) continue;
         const nc = c + ENTER_COST[t];
-        if (nc > budget) continue;
-        const old = cost[nk];
-        if (old !== undefined && old <= nc) continue;
-        cost[nk] = nc;
-        prev[nk] = hk;
-        buckets[nc].push(n);
+        if (nc > budget || (old >= 0 && old <= nc)) continue;
+        if (old < 0) touched.push(ni);
+        S_COST[ni] = nc;
+        S_PREV[ni] = out.length;
+        buckets[nc].push(out.length);
+        out.push({ hex: { q, r }, cost: nc, prev: oi });
       }
     }
   }
-  return { cost, prev };
+  // keep only the best entry per hex, re-pointing `prev` links, and reset the scratch arrays
+  const remap = new Int16Array(out.length).fill(-1);
+  const result: Reachable[] = [];
+  for (let i = 0; i < out.length; i++) {
+    if (S_PREV[hexIndex(out[i].hex.q, out[i].hex.r)] !== i) continue;
+    remap[i] = result.length;
+    result.push(out[i]);
+  }
+  for (const n of result) if (n.prev >= 0) n.prev = remap[n.prev];
+  for (const i of touched) { S_COST[i] = -1; S_PREV[i] = -1; }
+  for (const i of blockedIdx) S_BLOCKED[i] = 0;
+  return result;
 }
 
 function canAct(battle: BattleState, unit: BattleUnit | undefined): unit is BattleUnit {
@@ -212,24 +257,19 @@ function canAct(battle: BattleState, unit: BattleUnit | undefined): unit is Batt
  */
 export function legalMoves(battle: BattleState, unitId: Id): Record<HexKey, number> {
   const unit = unitById(battle, unitId);
-  if (!canAct(battle, unit) || unit.moved || unit.tacticalSpeed <= 0) return {};
-  const { cost } = searchMoves(battle, unit);
-  delete cost[key(unit.pos)];
-  return cost;
+  const out: Record<HexKey, number> = {};
+  if (!canAct(battle, unit) || unit.moved || unit.tacticalSpeed <= 0) return out;
+  const list = reachable(battle, unit);
+  for (let i = 1; i < list.length; i++) out[keyAt(list[i].hex.q, list[i].hex.r)] = list[i].cost;
+  return out;
 }
 
-function parse(k: HexKey): Hex {
-  const i = k.indexOf(',');
-  return { q: Number(k.slice(0, i)), r: Number(k.slice(i + 1)) };
-}
-
-function pathFrom(search: MoveSearch, target: HexKey): Hex[] {
+function pathTo(list: Reachable[], hex: Hex): Hex[] | null {
+  let i = -1;
+  for (let j = 1; j < list.length; j++) if (list[j].hex.q === hex.q && list[j].hex.r === hex.r) { i = j; break; }
+  if (i < 0) return null;
   const path: Hex[] = [];
-  let k: HexKey | null = target;
-  while (k !== null && search.prev[k] !== null && search.prev[k] !== undefined) {
-    path.push(parse(k));
-    k = search.prev[k];
-  }
+  while (i > 0) { path.push({ q: list[i].hex.q, r: list[i].hex.r }); i = list[i].prev; }
   return path.reverse();
 }
 
@@ -237,10 +277,7 @@ function pathFrom(search: MoveSearch, target: HexKey): Hex[] {
 export function movePath(battle: BattleState, unitId: Id, hex: Hex): Hex[] | null {
   const unit = unitById(battle, unitId);
   if (!canAct(battle, unit) || unit.moved || unit.tacticalSpeed <= 0) return null;
-  const search = searchMoves(battle, unit);
-  const k = key(hex);
-  if (search.cost[k] === undefined || k === key(unit.pos)) return null;
-  return pathFrom(search, k);
+  return pathTo(reachable(battle, unit), hex);
 }
 
 /**
@@ -257,10 +294,8 @@ export function moveUnitPath(battle: BattleState, unitId: Id, hex: Hex, facing?:
     return [];
   }
   if (unit.moved || unit.tacticalSpeed <= 0) return null;
-  const search = searchMoves(battle, unit);
-  const k = key(hex);
-  if (search.cost[k] === undefined) return null;
-  const path = pathFrom(search, k);
+  const path = pathTo(reachable(battle, unit), hex);
+  if (!path) return null;
   const before = path.length >= 2 ? path[path.length - 2] : unit.pos;
   unit.facing = facing ?? dirBetween(before, hex);
   unit.pos = { q: hex.q, r: hex.r };
@@ -320,6 +355,19 @@ function computeShot(battle: BattleState, attacker: BattleUnit, w: BattleWeapon,
     raw,
     bypass: ARC_SHIELD_BYPASS[arc],
     shieldsWork: shieldsActive(battle, target),
+  };
+}
+
+/**
+ * Lean version of previewAttack for the battle AI: average damage of firing weapon `w` of `attacker`
+ * at `target` from where they stand (range is NOT checked), and whether an average hit would kill.
+ */
+export function evaluateShot(battle: BattleState, attacker: BattleUnit, w: BattleWeapon, target: BattleUnit): { expected: number; wouldKill: boolean } {
+  const shot = computeShot(battle, attacker, w, target);
+  const split = splitDamage(target, shot.raw, w.type, shot.bypass, shot.shieldsWork);
+  return {
+    expected: (split.shields + split.armour + split.hull) * (shot.hit / 100) * (1 - shot.intercept),
+    wouldKill: target.hull - split.hull < DEATH_THRESHOLD,
   };
 }
 

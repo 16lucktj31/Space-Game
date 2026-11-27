@@ -16,14 +16,14 @@
  *  - It then either moves and fires, or fires first and uses its move to reposition (kiting).
  *  - Finally it turns its front toward where most enemy firepower is.
  */
-import { distance, parseKey } from '../hex';
+import { distance } from '../hex';
 import type { Hex } from '../types';
 import {
   AI_RETREAT_RATIO, AI_RETREAT_ROUND, ARC_DAMAGE, ARC_SHIELD_BYPASS, COVER, DEATH_THRESHOLD, LONG_RANGE_PENALTY, MAX_HIT, MIN_HIT,
 } from './constants';
 import {
-  arcFromPositions, attack, canRetreat, dirBetween, endSideTurn, fighterSizeMultiplier, flakReduction, interceptChance,
-  legalMoves, moveUnitPath, previewAttack, retreat, shieldsActive, splitDamage, terrainAt,
+  arcFromPositions, attack, canRetreat, endSideTurn, evaluateShot, fighterSizeMultiplier, flakReduction, interceptChance,
+  moveUnitPath, reachable, retreat, shieldsActive, splitDamage, terrainAt,
 } from './engine';
 import type { Arc, BattleAction, BattleState, BattleUnit, SideIndex } from './types';
 
@@ -193,9 +193,9 @@ function fireAll(battle: BattleState, unit: BattleUnit, actions: BattleAction[])
     let bestValue = 0;
     for (const e of battle.units) {
       if (!e.alive || e.side === unit.side || distance(unit.pos, e.pos) > w.range) continue;
-      const p = previewAttack(battle, unit.id, wi, e.id);
-      if (!p.canFire || p.expectedDamage <= 0) continue;
-      let v = p.expectedDamage * targetWeight(e);
+      const p = evaluateShot(battle, unit, w, e);
+      if (p.expected <= 0) continue;
+      let v = p.expected * targetWeight(e);
       if (p.wouldKill) v *= 1.5;
       if (v > bestValue) { bestValue = v; bestId = e.id; }
     }
@@ -221,10 +221,10 @@ function actUnit(battle: BattleState, unit: BattleUnit, actions: BattleAction[])
   let bestPos = herePos;
 
   if (!unit.moved && unit.tacticalSpeed > 0) {
-    const moves = legalMoves(battle, unit.id);
-    for (const k in moves) {
-      const h = parseKey(k);
-      const pos = positionValue(battle, role, foes, h) - 0.01 * moves[k]; // prefer short moves on ties
+    const moves = reachable(battle, unit);
+    for (let i = 1; i < moves.length; i++) {
+      const h = moves[i].hex;
+      const pos = positionValue(battle, role, foes, h) - 0.01 * moves[i].cost; // prefer short moves on ties
       const total = attackValue(unit, ready, foes, h) + pos;
       if (total > bestA + 1e-9) { bestA = total; moveHex = h; }
       if (pos > bestPos + 1e-9) { bestPos = pos; repositionHex = h; }
