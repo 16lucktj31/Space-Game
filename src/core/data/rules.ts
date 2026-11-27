@@ -16,7 +16,7 @@ export const BASE_BUILDING_SLOTS = 2;
 /** Galaxy-map movement cost to ENTER a tile. Black holes cannot be entered. */
 export const MOVE_COST = { empty: 1, system: 1, nebula: 1, asteroids: 2, blackhole: Infinity } as const;
 /** Defender's accuracy-penalty bonus when the battle is in an asteroid field (percentage points). */
-export const ASTEROID_DEFENCE_BONUS = 15;
+export const ASTEROID_DEFENCE_BONUS = 5;
 /** Fleets ending a turn within this distance of a black hole get pulled one hex closer. */
 export const BLACKHOLE_PULL_RANGE = 2;
 /** Fraction of max hull lost per turn by ships adjacent to a black hole. */

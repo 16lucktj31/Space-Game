@@ -1,0 +1,33 @@
+/* Shared bits for the research / designer / diplomacy screens. */
+.ico { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; line-height: 0; vertical-align: -2px; }
+.ico svg { display: block; }
+
+.sc-header { min-height: 58px; }
+.sc-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sc-blurb { color: var(--text-dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-close { display: inline-flex; align-items: center; gap: 8px; }
+
+.sc-tip { max-width: 300px; line-height: 1.35; }
+
+/* buttons that look disabled but still explain themselves when hovered / clicked */
+.btn.is-disabled { opacity: 0.42; cursor: not-allowed; }
+.btn.is-disabled:hover { box-shadow: none; border-color: var(--line-strong); color: var(--text); }
+
+.sc-modal-backdrop {
+  position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  background: rgba(2, 5, 12, 0.72); backdrop-filter: blur(2px); animation: sc-fade 0.14s ease-out;
+}
+.sc-modal { width: min(460px, calc(100% - 40px)); background: var(--panel-solid); animation: sc-pop 0.16s ease-out; }
+.sc-modal.danger { border-color: rgba(255, 94, 122, 0.6); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 10px 40px rgba(0, 0, 0, 0.7), 0 0 30px rgba(255, 94, 122, 0.18); }
+.sc-modal.danger .panel-title { color: #ff9fb0; border-bottom-color: rgba(255, 94, 122, 0.35); }
+.sc-modal-body { font-size: 14px; line-height: 1.5; padding: 14px 16px; }
+.sc-modal-body p:last-child { margin-bottom: 0; }
+.sc-modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 4px 16px 14px; }
+@keyframes sc-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sc-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+.sc-section-title {
+  font-family: var(--font-head); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim);
+  display: flex; align-items: center; gap: 8px;
+}
+.sc-section-title::after { content: ''; flex: 1; height: 1px; background: var(--line); }

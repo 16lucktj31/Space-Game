@@ -77,10 +77,15 @@ function deploy(battle: BattleState, setup: BattleSetup, evasionBonus: number): 
   const platforms = setup.defender.units.filter((u) => u.isPlatform);
   const defShips = setup.defender.units.filter((u) => !u.isPlatform).sort(byReach);
   const attShips = [...setup.attacker.units].sort(byReach);
+  // How far apart the fleets meet varies a little from battle to battle (each side starts 0 or 1 column
+  // in from its edge). Who gets the first full volley depends on that distance, so randomising it keeps
+  // either side from owning a built-in tempo advantage.
+  const a = randInt(battle, 0, 1);
+  const d = randInt(battle, 0, 1);
   // platforms: a picket line nearer the centre, three rows apart
   place(platforms, 1, setup.defender.player, [last - 4, last - 5], evasionBonus, 3);
-  place(defShips, 1, setup.defender.player, [last - 1, last, last - 2, last - 3], evasionBonus);
-  place(attShips, 0, setup.attacker.player, [1, 0, 2, 3], 0);
+  place(defShips, 1, setup.defender.player, [last - 1 - d, last - d, last - 2 - d, last - 3 - d], evasionBonus);
+  place(attShips, 0, setup.attacker.player, [1 + a, a, 2 + a, 3 + a], 0);
 }
 
 /** Scatter battle terrain according to the galaxy tile. Deployment hexes stay open. */
@@ -92,10 +97,10 @@ function generateTerrain(battle: BattleState): void {
     const k = key(h);
     if (cells[k] !== 'open' || occupied[k]) return false;
     const c = h.q + Math.floor(h.r / 2);
-    return c >= 2 && c <= cols - 3; // keep both deployment zones clear
+    return c >= 3 && c <= cols - 4; // keep both deployment zones clear
   };
   const put = (h: Hex, t: BattleTerrain): void => { if (free(h)) cells[key(h)] = t; };
-  const randomHex = (): Hex => gridHex(randInt(battle, 2, cols - 3), randInt(battle, 0, rows - 1));
+  const randomHex = (): Hex => gridHex(randInt(battle, 3, cols - 4), randInt(battle, 0, rows - 1));
 
   if (battle.terrain === 'asteroids') {
     // dense field: clumps of rock with debris between them

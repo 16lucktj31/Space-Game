@@ -25,9 +25,9 @@ export const ARC_DAMAGE: Record<Arc, number> = { front: 1, flank: 1.25, rear: 1.
 export const ARC_SHIELD_BYPASS: Record<Arc, number> = { front: 0, flank: 0.25, rear: 0.5 };
 
 /** Each point of the target's own point defence gives this independent chance to stop a missile. */
-export const PD_INTERCEPT = 0.3;
+export const PD_INTERCEPT = 0.25;
 /** …and each point of PD on a friendly unit within AREA_DEFENCE_RANGE gives this (half-strength area defence). */
-export const PD_AREA_INTERCEPT = 0.15;
+export const PD_AREA_INTERCEPT = 0.125;
 export const PD_MAX_INTERCEPT = 0.85;
 
 /** Each point of the target's own flak removes this share of the remaining fighter damage. */
@@ -40,7 +40,7 @@ export const AREA_DEFENCE_RANGE = 1;
 
 /** Fighter damage multiplier against big hulls (size >= FIGHTER_BIG_SIZE) and small hulls (size <= FIGHTER_SMALL_SIZE). */
 export const FIGHTER_BIG_SIZE = 4;
-export const FIGHTER_BIG_BONUS = 1.5;
+export const FIGHTER_BIG_BONUS = 1.3;
 export const FIGHTER_SMALL_SIZE = 2;
 export const FIGHTER_SMALL_PENALTY = 0.6;
 

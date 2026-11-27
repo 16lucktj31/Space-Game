@@ -181,25 +181,32 @@ function bestFacing(unit: BattleUnit, foes: Foe[]): number {
   return best;
 }
 
-/** Fire every ready weapon, each at whatever target is best for it right now. */
+/**
+ * Fire every ready weapon. Shots are chosen greedily: of all (weapon, target) pairs still available,
+ * take the one whose weapon is being used most EFFICIENTLY (expected damage ÷ the weapon's nominal
+ * damage, times the target's priority), fire it, and re-evaluate. So lasers strip a shield first and
+ * the railguns then fire into the exposed armour, instead of wasting slugs on a full shield.
+ */
 function fireAll(battle: BattleState, unit: BattleUnit, actions: BattleAction[]): void {
-  // biggest guns first: they decide kills, the small ones mop up
-  const order = unit.weapons.map((_, i) => i).filter((i) => unit.weapons[i].ready === 0 && !unit.firedWeapons.includes(i))
-    .sort((a, b) => unit.weapons[b].damage - unit.weapons[a].damage);
-  for (const wi of order) {
-    if (battle.over || !unit.alive) return;
-    const w = unit.weapons[wi];
+  const left = unit.weapons.map((_, i) => i).filter((i) => unit.weapons[i].ready === 0 && !unit.firedWeapons.includes(i));
+  while (left.length > 0 && !battle.over && unit.alive) {
+    let bestSlot = -1;
     let bestId: string | null = null;
     let bestValue = 0;
-    for (const e of battle.units) {
-      if (!e.alive || e.side === unit.side || distance(unit.pos, e.pos) > w.range) continue;
-      const p = evaluateShot(battle, unit, w, e);
-      if (p.expected <= 0) continue;
-      let v = p.expected * targetWeight(e);
-      if (p.wouldKill) v *= 1.5;
-      if (v > bestValue) { bestValue = v; bestId = e.id; }
+    for (let li = 0; li < left.length; li++) {
+      const w = unit.weapons[left[li]];
+      for (const e of battle.units) {
+        if (!e.alive || e.side === unit.side || distance(unit.pos, e.pos) > w.range) continue;
+        const p = evaluateShot(battle, unit, w, e);
+        if (p.expected <= 0) continue;
+        let v = (p.expected / w.damage) * targetWeight(e);
+        if (p.wouldKill) v *= 1.5;
+        if (v > bestValue) { bestValue = v; bestSlot = li; bestId = e.id; }
+      }
     }
-    if (bestId === null) continue;
+    if (bestSlot < 0 || bestId === null) return; // nothing in range for any remaining weapon
+    const wi = left[bestSlot];
+    left.splice(bestSlot, 1);
     const outcome = attack(battle, unit.id, wi, bestId);
     if (outcome.result !== 'invalid') actions.push({ type: 'attack', outcome });
   }
