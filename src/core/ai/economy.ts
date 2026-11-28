@@ -1,7 +1,7 @@
 /** Colony management: build queues, expansion, fleet size against income, rush-buying, the Dyson Sphere. */
 import { PROJECTS } from '../data/buildings';
 import {
-  bankruptTurns, buildOptions, colonyYields, countBuilding, enqueue, hasBuiltProject, hasShipyard, moveQueueItem, playerIncome, rushCost,
+  bankruptTurns, buildOptions, colonyYields, countBuilding, enqueue, hasBuiltProject, hasShipyard, maxBuildingSlots, moveQueueItem, playerIncome, rushCost,
   rushItem,
 } from '../economy';
 import { distance } from '../hex';
@@ -122,6 +122,16 @@ export function runEconomy(ctx: Ctx): void {
       income = playerIncome(state, pid);
     }
   }
+  // outpost ships that have had nowhere to go for a long time are paid off
+  for (const f of myFleets(ctx)) {
+    const r = mem.roles[f.id];
+    if (r?.kind === 'outpost' && r.task === 'wait' && ctx.turn - r.turn >= 12) {
+      for (const sid of [...f.shipIds]) { disbandShip(state, sid); mem.counters.scrapped += 1; }
+      delete mem.roles[f.id];
+      c.outposts = Math.max(0, c.outposts - 1);
+      c.idleOutposts = Math.max(0, c.idleOutposts - 1);
+    }
+  }
   const net = income.net;
   const poor = net < 0 && me.credits < 80;
 
@@ -194,7 +204,7 @@ export function runEconomy(ctx: Ctx): void {
     let guard = 4;
     while (colony.queue.length < 2 && guard-- > 0) {
       // well under strength: yards build ships back to back
-      const underStrength = warUpkeep() < budget * 0.6 && !poor && ctx.turn >= 12;
+      const underStrength = (atWar || warUpkeep() < budget * 0.6) && !poor && ctx.turn >= 12;
       const shipQueued = colony.queue.some((q) => q.kind === 'ship') && !(underStrength && colony.queue.length === 1 && colony.queue[0].kind === 'ship');
       let done = false;
 
@@ -257,14 +267,34 @@ function pickBuilding(
   const frugal = net < 1 ? 0.4 : 1;
   let best: string | null = null;
   let bestScore = 0.4;
+  // how many platforms this colony should end up with — slots are kept free for them
+  const atWar = ctx.enemies.length > 0;
+  const front = atWar && border <= 5;
+  let wantPlat = border <= 7 ? prof.borderPlatforms : prof.platforms;
+  if (s.colony?.isCapital) wantPlat = Math.max(wantPlat, ctx.pers === 'turtle' ? 3 : 1);
+  if (front) wantPlat = Math.max(wantPlat, ctx.pers === 'turtle' ? 3 : 2);
+  if (threat > 0) wantPlat = Math.max(wantPlat, 2);
+  const havePlat = countBuilding(s, 'defence_platform', true);
+  const queuedBuildings = s.colony?.queue.filter((q) => q.kind === 'building').length ?? 0;
+  const freeSlots = maxBuildingSlots(ctx.state, s) - (s.colony?.buildings.length ?? 0) - queuedBuildings;
+  const reserved = Math.max(0, Math.min(wantPlat, 3) - havePlat);
+  // a faction aiming for the Dyson Sphere turns its capital into a forge world ahead of time
+  const forge = prof.dysonPull >= 2 && !!s.colony?.isCapital;
+  const platformsKnown = ctx.me.unlockedBuildings.includes('defence_platform');
   for (const o of opts) {
     if (o.kind !== 'building' || !o.available) continue;
+    // slots kept for platforms — but never at the price of going broke
+    const solvent = o.ref === 'trade_hub' && net < 2;
+    if (o.ref !== 'defence_platform' && o.ref !== 'shipyard' && !solvent && platformsKnown && freeSlots <= reserved) continue;
     const have = countBuilding(s, o.ref, true);
     const dim = 1 / (1 + 0.45 * have);
     let score = 0;
     switch (o.ref) {
       case 'mine':
-        score = 3 * prof.wProduction * (y.production < 5 ? 2.2 : y.production < 9 ? 1.3 : 1) * (dysonHere ? 2 : 1) * dim * frugal;
+        // production first, whoever you are: a mine repays itself in ~17 turns and everything else is built with it
+        score = y.production < (ctx.pers === 'scientist' ? 5 : 8)
+          ? 3 * prof.wProduction * 2.4 * (net < -2 ? 0.4 : 1)
+          : 3 * prof.wProduction * (dysonHere || forge ? 2 : 1) * dim * frugal;
         break;
       case 'research_lab':
         score = 3 * prof.wResearch * dim * frugal;
@@ -276,19 +306,20 @@ function pickBuilding(
         score = noYards ? 50 : wantYard && y.production >= 4 ? 6 : 0;
         break;
       case 'defence_platform': {
-        let want = border <= 7 ? prof.borderPlatforms : prof.platforms;
-        if (s.colony?.isCapital) want = Math.max(want, ctx.pers === 'turtle' ? 3 : 1);
-        if (ctx.enemies.length > 0 && border <= 5) want = Math.max(want, 1);
-        if (threat > 0) want = Math.max(want, 2);
-        if (ctx.turn < 15 && threat <= 0) want = 0;
-        if (have < want) score = threat > 0 ? 30 : net >= 2 ? (ctx.pers === 'turtle' ? 5.5 : 3.6) / (1 + 0.5 * have) : 0;
+        let want = wantPlat;
+        if (ctx.turn < 15 && threat <= 0 && !atWar) want = 0;
+        if (net < 0 && !(threat > 0 && have === 0)) want = 0; // cannot pay for what we have
+        if (have < want) {
+          const capital = s.colony?.isCapital && have === 0 && ctx.turn >= 20 ? 2 : 1;
+          score = threat > 0 ? 30 : front ? 9 / (1 + 0.4 * have) : net >= 2 ? ((ctx.pers === 'turtle' ? 5.5 : 3.6) * capital) / (1 + 0.5 * have) : 0;
+        }
         break;
       }
       case 'sensor_array':
         score = net > 8 && border <= 8 && s.colony?.isCapital ? 1.5 : 0;
         break;
       case 'orbital_foundry':
-        score = y.production >= 8 ? 0.3 * y.production * prof.wProduction * (dysonHere ? 2 : 1) * frugal : 0;
+        score = y.production >= 8 ? 0.3 * y.production * prof.wProduction * (dysonHere || forge ? 2 : 1) * frugal : 0;
         break;
       case 'research_institute':
         score = y.research >= 8 ? 0.3 * y.research * prof.wResearch * frugal : 0;
@@ -332,7 +363,7 @@ function runRush(ctx: Ctx, threatened: Record<Id, number>, atWar: boolean): void
   const { state, me, pid } = ctx;
   for (let n = 0; n < 3; n++) {
     const income = playerIncome(state, pid);
-    const reserve = 30 + 2 * income.upkeep + (income.net < 0 ? 60 : 0);
+    const reserve = income.net >= 5 ? 15 : income.net >= 0 ? 40 : 60 + 5 * -income.net;
     const spare = me.credits - reserve;
     if (spare <= 0) return;
     let best: { sys: Id; item: Id; cost: number } | null = null;
@@ -348,6 +379,7 @@ function runRush(ctx: Ctx, threatened: Record<Id, number>, atWar: boolean): void
       const st = item.kind === 'ship' ? designStats(ctx, item.ref) : null;
       let prio = 0;
       if (threatened[s.id] && (item.ref === 'defence_platform' || (st && st.weapons.length > 0 && st.hullId !== 'scout'))) prio = 100;
+      else if (item.ref === 'defence_platform' && ctx.enemies.length > 0) prio = 55;
       else if (st?.canColonise && ctx.turn < 80) prio = ctx.pers === 'coloniser' ? 80 : 60;
       else if (item.kind === 'building' && prod < 4) prio = item.ref === 'trade_hub' && income.net < 3 ? 70 : 50;
       else if (atWar && st && st.weapons.length > 0 && st.hullId !== 'scout') prio = 40;

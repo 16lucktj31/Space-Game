@@ -10,8 +10,12 @@ import { emptyProfile, mainEnemy, profileOf, type EnemyProfile } from './intel';
 const ERA_RANK: Record<Era, number> = { chemical: 0, fusion: 1, antimatter: 2, exotic: 3 };
 const HULL_VALUE: Record<string, number> = { destroyer: 30, cruiser: 40, carrier: 22, dreadnought: 45 };
 const BUILDING_VALUE: Record<string, number> = {
-  trade_hub: 26, defence_platform: 14, sensor_array: 3, orbital_foundry: 16, research_institute: 16, stock_exchange: 12,
+  trade_hub: 26, defence_platform: 30, sensor_array: 3, orbital_foundry: 16, research_institute: 16, stock_exchange: 12,
 };
+
+const BASICS = ['interstellar_commerce', 'industrial_automation', 'orbital_defence', 'scientific_method'];
+const ERA_GAP = [1.15, 1, 0.55, 0.3];
+const ERA_GAP_CHAIN = [1.15, 1, 0.85, 0.65];
 
 /** What a tech is worth by itself to this faction (before dividing by cost). */
 function ownValue(ctx: Ctx, t: TechDef, enemy: EnemyProfile, atWar: boolean): number {
@@ -101,9 +105,14 @@ export function scoreTechs(ctx: Ctx): { id: TechId; score: number }[] {
   const out: { id: TechId; score: number }[] = [];
   for (const t of avail) {
     let v = own[t.id] * ctx.prof.branch[t.branch] + lookahead(t.id, 1) * 2.2;
-    if (chain.has(t.id)) v = v * (1 + 0.35 * pull) + 9 * pull;
+    if (chain.has(t.id)) v = v * (1 + 0.35 * pull) + 4 * pull;
     let score = (v + 1) / Math.pow(t.cost, 0.8);
-    if (ERA_RANK[t.era] === oldest && ERA_RANK[t.era] < 3) score *= 1.15;
+    // the cheap basics every empire needs come first, whatever its personality
+    if (BASICS.includes(t.id)) score *= 3;
+    // …and nobody races two eras ahead while older techs are still open
+    // (a faction set on the capstone may run further ahead along that one chain once the basics are in)
+    const gap = Math.min(3, ERA_RANK[t.era] - oldest);
+    score *= chain.has(t.id) && pull >= 2 && done >= 16 ? ERA_GAP_CHAIN[gap] : ERA_GAP[gap];
     out.push({ id: t.id, score });
   }
   out.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
@@ -116,13 +125,13 @@ export function runResearch(ctx: Ctx): void {
   const r = me.research;
   const stale = !!r.current && !canResearch(me, r.current);
   const due = ctx.turn - mem.researchEval >= ctx.beh.reactEvery;
-  if (r.current && !stale && !due && r.queue.length >= 2) return;
+  if (r.current && !stale && !due && r.queue.length >= 3) return;
   const ranked = scoreTechs(ctx);
   if (ranked.length === 0) return;
   // always keep one tech lined up behind the current one so overflow is never wasted
   const lineUp = (): void => {
     for (const x of ranked) {
-      if (r.queue.length >= 2) return;
+      if (r.queue.length >= 3) return;
       if (x.id !== r.current && !r.queue.includes(x.id)) queueResearch(state, ctx.pid, x.id);
     }
   };

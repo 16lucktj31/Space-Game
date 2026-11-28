@@ -10,11 +10,11 @@ import type { BattleCtx } from './tactical';
 import { enemyOf, hullName, plural, WEAPON_PLURAL } from './util';
 
 const TERRAIN_BLURB: Record<Terrain, (b: BattleState) => string> = {
-  empty: () => `Open space. A few drifting rocks give cover: a ship sitting in asteroids is ${COVER.asteroid}% harder to hit.`,
-  system: () => `Inside a star system. A few drifting rocks give cover: a ship sitting in asteroids is ${COVER.asteroid}% harder to hit.`,
-  asteroids: (b) => `An asteroid field. Lots of rock to hide behind (ships in asteroids are ${COVER.asteroid}% harder to hit) and the defenders know the ground: +${b.defenderEvasionBonus || ASTEROID_DEFENCE_BONUS}% evasion for every defending ship.`,
-  nebula: () => `Inside a nebula. Gas clouds switch off the shields of any ship inside them and make it ${COVER.nebula}% harder to hit — great for armoured ships, bad for shielded ones.`,
-  blackhole: () => 'At the edge of a black hole. Open space with scattered debris.',
+  empty: () => `A few drifting rocks give cover: a ship sitting in asteroids is ${COVER.asteroid}% harder to hit.`,
+  system: () => `A few drifting rocks give cover: a ship sitting in asteroids is ${COVER.asteroid}% harder to hit.`,
+  asteroids: (b) => `Lots of rock to hide behind (ships in asteroids are ${COVER.asteroid}% harder to hit) and the defenders know the ground: +${b.defenderEvasionBonus || ASTEROID_DEFENCE_BONUS}% evasion for every defending ship.`,
+  nebula: () => `Gas clouds switch off the shields of any ship inside them and make it ${COVER.nebula}% harder to hit — great for armoured ships, bad for shielded ones.`,
+  blackhole: () => 'Open space with scattered debris.',
 };
 const TERRAIN_TITLE: Record<Terrain, string> = { empty: 'Open space', system: 'Star system', asteroids: 'Asteroid field', nebula: 'Nebula', blackhole: 'Black hole rim' };
 

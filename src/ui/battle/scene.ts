@@ -156,7 +156,7 @@ export class Scene {
     this.cssW = w; this.cssH = hgt; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(hgt * dpr);
-    const bw = this.bounds.maxX - this.bounds.minX + this.PAD * 2;
+    const bw = this.bounds.maxX - this.bounds.minX + 16;
     const bh = this.bounds.maxY - this.bounds.minY + this.PAD * 2;
     this.fit = Math.min(w / bw, hgt / bh);
     this.backdrop = makeCanvas(this.canvas.width, this.canvas.height);
@@ -242,7 +242,7 @@ export class Scene {
       g.fill();
       if (side >= 0) {
         const edge = side === 0 ? (3 - col) / 3 : (col - (grid.cols - 4)) / 3;
-        g.fillStyle = rgba(this.o.colors[side], 0.035 + 0.05 * edge);
+        g.fillStyle = rgba(this.o.colors[side as 0 | 1], 0.035 + 0.05 * edge);
         g.fill();
       }
     }
@@ -307,6 +307,7 @@ export class Scene {
     const selUnit = sel?.unit;
 
     // ── hex overlays ──
+    this.rangeLabels.length = 0;
     if (ov.interactive && sel && selUnit) {
       this.drawRanges(g, selUnit);
       if (ov.moves) {
@@ -429,6 +430,8 @@ export class Scene {
     // ── bars, markers ──
     for (const v of order) this.drawBars(g, v);
 
+    this.drawRangeLabels(g);
+
     // ── facing arrows ──
     if (sel && sel.alive && ov.interactive && selUnit) {
       for (let d = 0; d < 6; d++) {
@@ -494,6 +497,20 @@ export class Scene {
     return sector <= 1 ? 'front' : sector === 2 ? 'flank' : 'rear';
   }
 
+  private rangeLabels: { x: number; y: number; text: string; color: string }[] = [];
+  private drawRangeLabels(g: CanvasRenderingContext2D): void {
+    g.font = `700 9.5px Orbitron, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const l of this.rangeLabels) {
+      const tw = g.measureText(l.text).width + 10;
+      g.fillStyle = 'rgba(4,10,20,0.9)';
+      g.fillRect(l.x - tw / 2, l.y - 7.5, tw, 15);
+      g.fillStyle = l.color;
+      g.fillText(l.text, l.x, l.y + 0.5);
+    }
+  }
+
   private drawRanges(g: CanvasRenderingContext2D, u: BattleUnit): void {
     const seen: number[] = [];
     const grid = this.battle.grid.cells;
@@ -525,15 +542,7 @@ export class Scene {
       g.setLineDash([]);
       if (top) {
         const names = u.weapons.filter((x) => x.range === w.range).map((x) => x.type);
-        const label = `${[...new Set(names)].join(' + ')} range ${w.range}`.toUpperCase();
-        g.font = `700 9px Orbitron, sans-serif`;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        const tw = g.measureText(label).width + 10;
-        g.fillStyle = 'rgba(4,10,20,0.85)';
-        g.fillRect(top.x - tw / 2, top.y - HEX - 7, tw, 14);
-        g.fillStyle = col;
-        g.fillText(label, top.x, top.y - HEX);
+        this.rangeLabels.push({ x: top.x, y: top.y - HEX, text: `${[...new Set(names)].join(' + ')} range ${w.range}`.toUpperCase(), color: col });
       }
       n++;
     }
@@ -704,7 +713,7 @@ export class Scene {
     const u = v.unit;
     const w = Math.max(30, v.radius * 1.5);
     const x = v.x - w / 2;
-    let y = v.y - v.radius - 21;
+    let y = v.y - v.radius - 15;
     const bar = (cur: number, lag: number, max: number, color: string, hgt: number) => {
       if (max <= 0) return;
       g.fillStyle = 'rgba(2,6,14,0.85)';
@@ -727,7 +736,7 @@ export class Scene {
     u.weapons.forEach((wp, i) => pips.push({ color: COLOR[wp.type], on: wp.ready === 0 && !(active && u.firedWeapons.includes(i)), cd: wp.ready }));
     const step = 7.5;
     let px = v.x - ((pips.length - 1) * step) / 2;
-    const py = v.y + v.radius + 9;
+    const py = v.y + v.radius + 6;
     for (const p of pips) {
       g.beginPath();
       if (p.move) { g.moveTo(px + 3.4, py); g.lineTo(px - 2.6, py - 3.2); g.lineTo(px - 2.6, py + 3.2); g.closePath(); }
@@ -819,7 +828,8 @@ export class Scene {
         this.play('laser');
         const end = hit ? impact : past;
         fx.flash(muzzle.x, muzzle.y, 16, COLOR.laser, 200);
-        fx.beam(muzzle.x, muzzle.y, end.x, end.y, COLOR.laser, 3.2, 330);
+        fx.beam(muzzle.x, muzzle.y, end.x, end.y, COLOR.laser, 4.6, 340);
+        if (hit) fx.flash(end.x, end.y, 20, COLOR.laser, 300);
         await clock.wait(70);
         await this.land(o, tv, ang, impact);
         if (hit) {
@@ -943,7 +953,7 @@ export class Scene {
         const lost = flak > 0 ? Math.max(1, Math.min(N - 1, Math.round(N * flak))) : 0;
         const perp = ang + Math.PI / 2;
         const craft = Array.from({ length: N }, (_, i) => ({
-          x: from.x, y: from.y, a: ang, alive: true, off: (i - (N - 1) / 2) * 7, lag: Math.random() * 0.12, wob: Math.random() * TAU,
+          x: from.x, y: from.y, a: ang, alive: true, off: (i - (N - 1) / 2) * 8 + (Math.random() - 0.5) * 5, lag: Math.random() * 0.3, wob: Math.random() * TAU,
         }));
         const d = { done: false, draw: (g: CanvasRenderingContext2D) => {
           g.save();
@@ -952,9 +962,10 @@ export class Scene {
             g.save();
             g.translate(c.x, c.y);
             g.rotate(c.a);
+            g.scale(1.5, 1.5);
             g.globalCompositeOperation = 'lighter';
-            g.fillStyle = rgba(COLOR.fighter, 0.35);
-            g.fillRect(-9, -1, 8, 2);
+            g.fillStyle = rgba(COLOR.fighter, 0.4);
+            g.fillRect(-10, -1, 9, 2);
             g.globalCompositeOperation = 'source-over';
             g.fillStyle = '#eafff2';
             g.strokeStyle = COLOR.fighter;
@@ -1044,7 +1055,7 @@ export class Scene {
     }
     if (o.result !== 'hit') { this.onImpact(o); return; }
     const dmg = o.damage;
-    const size = (n: number) => 13 + Math.min(13, n / 7);
+    const size = (n: number) => 15 + Math.min(13, n / 6);
     tv.hitFlash = this.clock.now;
     if (dmg.shields > 0) {
       tv.shieldFlash = { t0: this.clock.now, angle: ang + Math.PI };
@@ -1074,7 +1085,7 @@ export class Scene {
     const parts: [number, string][] = [[dmg.shields, COLOR.shields], [dmg.armour, COLOR.armour], [dmg.hull, COLOR.hull]];
     const shown = parts.filter((p) => Math.round(p[0]) >= 1);
     shown.forEach((p, i) => {
-      fx.text(top.x + (i - (shown.length - 1) / 2) * 30, top.y + 4, `−${Math.round(p[0])}`, p[1], size(p[0]), 1250);
+      fx.text(top.x + (i - (shown.length - 1) / 2) * 38, top.y + 4, `−${Math.round(p[0])}`, p[1], size(p[0]), 1250);
     });
     if (shown.length === 0) fx.text(top.x, top.y + 4, '−0', '#b8c4d6', 12);
     tv.shields = Math.max(0, tv.shields - dmg.shields);

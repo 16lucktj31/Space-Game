@@ -336,7 +336,8 @@ function runWarships(ctx: Ctx, fleets: Fleet[]): void {
     }
   }
   // a warlord at war strips its garrisons; a turtle never does
-  const reserve = ctx.prof.reserve * (atWar && ctx.pers === 'warlord' ? 0.6 : 1);
+  // at war the reserve shrinks: ships tied to posts lose wars (a turtle still keeps most of its guard)
+  const reserve = ctx.prof.reserve * (atWar ? (ctx.pers === 'turtle' ? 0.7 : 0.5) : 1);
   for (const f of fleets) {
     if (mem.roles[f.id]) continue;
     if (garrisonPower < reserve * total - 1e-6 && posts.length > 0) {
@@ -369,7 +370,9 @@ function runWarships(ctx: Ctx, fleets: Fleet[]): void {
   for (const f of fleets) {
     const r = mem.roles[f.id];
     if (!state.fleets[f.id] || pendingBattleOf(state, f.id)) continue;
-    const tag = r?.task === 'garrison' ? `g${r.sys}` : r?.task === 'repair' ? 'r' : 'a';
+    // with the enemy at the gates a garrison and the field army fight as one
+    const alarm = atWar && hostileNear(ctx, f.hex, 4) > 0;
+    const tag = r?.task === 'garrison' && !alarm ? `g${r.sys}` : r?.task === 'repair' && !alarm ? 'r' : 'a';
     (byHex[`${key(f.hex)}|${tag}`] ??= []).push(f);
   }
   for (const k in byHex) {

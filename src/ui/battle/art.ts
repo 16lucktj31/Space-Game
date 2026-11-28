@@ -7,7 +7,7 @@ import { CORNERS, HEX, hashHex, makeCanvas, mix, mulberry, rgba, TAU } from './u
 
 /** Half-extent of each hull's sprite as a fraction of the hex radius — bigger class, bigger ship. */
 export const SHIP_SCALE: Record<HullId, number> = {
-  scout: 0.4, frigate: 0.48, destroyer: 0.57, cruiser: 0.66, carrier: 0.74, dreadnought: 0.82, outpost: 0.46, platform: 0.66,
+  scout: 0.46, frigate: 0.54, destroyer: 0.62, cruiser: 0.7, carrier: 0.78, dreadnought: 0.88, outpost: 0.5, platform: 0.72,
 };
 export const shipRadius = (hull: HullId): number => HEX * (SHIP_SCALE[hull] ?? 0.5);
 
@@ -193,7 +193,7 @@ export function shipIcon(hull: HullId, color: string, px = 30, facingWest = fals
   c.style.height = `${px}px`;
   c.className = 'bt-ship-icon';
   const g = c.getContext('2d')!;
-  const scale = 0.62 + 0.38 * ((SHIP_SCALE[hull] ?? 0.5) - 0.4) / 0.42;
+  const scale = 0.62 + 0.38 * ((SHIP_SCALE[hull] ?? 0.5) - 0.46) / 0.42;
   g.translate(c.width / 2, c.height / 2);
   if (facingWest) g.scale(-1, 1);
   const d = c.width * scale;

@@ -94,7 +94,8 @@ export function mountTactical(root: HTMLElement, ctx: BattleCtx, onFinished: () 
     h('div', { class: 'bt-main' },
       sidePanel(humanSide),
       h('div', { class: 'bt-center' },
-        h('div', { class: 'bt-canvas-wrap' }, canvas, banner, legend, hint, confirmStrip),
+        h('div', { class: 'bt-canvas-wrap' }, canvas, banner, legend, confirmStrip),
+        hint,
         h('div', { class: 'bt-log panel' }, h('div', { class: 'bt-log-title' }, 'Battle log'), logEl)),
       h('div', { class: 'bt-right' },
         sidePanel(foeSide),
@@ -335,6 +336,7 @@ export function mountTactical(root: HTMLElement, ctx: BattleCtx, onFinished: () 
   // ───────────────────────────── tooltip ─────────────────────────────
 
   let tipFor: Id | null = null;
+  let tipTimer = 0;
   function showTip(u: BattleUnit, x: number, y: number, roster = false): void {
     if (tipFor !== u.id) {
       tipFor = u.id;
@@ -344,14 +346,14 @@ export function mountTactical(root: HTMLElement, ctx: BattleCtx, onFinished: () 
     const r = tip.getBoundingClientRect();
     const W = window.innerWidth; const H = window.innerHeight;
     let left = x + 18;
-    if (roster && u.side === foeSide) left = x - r.width - 18;
+    if (roster ? u.side === foeSide : x > W * 0.5) left = x - r.width - 18;
     if (left + r.width > W - 6) left = x - r.width - 18;
     left = Math.max(6, left);
     const top = Math.max(6, Math.min(H - r.height - 6, y + 14));
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
   }
-  function hideTip(): void { tip.classList.add('hidden'); tipFor = null; }
+  function hideTip(): void { window.clearTimeout(tipTimer); tip.classList.add('hidden'); tipFor = null; }
 
   // ───────────────────────────── selection ─────────────────────────────
 
@@ -623,7 +625,10 @@ export function mountTactical(root: HTMLElement, ctx: BattleCtx, onFinished: () 
     }
     canvas.style.cursor = cursor;
     if (tooltip) {
-      if (shown) showTip(shown, client.x, client.y);
+      window.clearTimeout(tipTimer);
+      if (shown && ov.targetId) hideTip(); // the fire buttons are open: keep the map clear
+      else if (shown && tipFor === shown.id) showTip(shown, client.x, client.y);
+      else if (shown) { hideTip(); const u2 = shown; tipTimer = window.setTimeout(() => { if (!dead && ov.hoverId === u2.id && !ov.targetId) showTip(u2, client.x, client.y); }, 380); }
       else if (hex && arrow < 0 && (terrainAt(battle, hex) ?? 'open') !== 'open' && !busy) {
         const t = terrainAt(battle, hex)!;
         if (tipFor !== `t:${t}`) { tipFor = `t:${t}`; setChildren(tip, h('div', null, terrainText(t))); }
@@ -808,6 +813,7 @@ export function mountTactical(root: HTMLElement, ctx: BattleCtx, onFinished: () 
       clock.kill();
       cancelAnimationFrame(raf);
       window.clearTimeout(bannerTimer);
+      window.clearTimeout(tipTimer);
       window.removeEventListener('keydown', onKey, true);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);

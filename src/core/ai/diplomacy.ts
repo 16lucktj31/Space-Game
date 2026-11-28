@@ -9,7 +9,7 @@ import {
 import { distance } from '../hex';
 import { chance } from '../rng';
 import type { PlayerId } from '../types';
-import type { Ctx } from './context';
+import { designStats, type Ctx } from './context';
 import { knownColonies, knownStrength } from './intel';
 import { openOutpostTargets } from './military';
 
@@ -40,8 +40,8 @@ export function warDesire(ctx: Ctx, rival: PlayerId, myStrength: number, boxedIn
   if (boxedIn && (ctx.pers === 'coloniser' || ctx.pers === 'warlord')) score += 25;
   // someone running away with the game makes enemies of everyone
   const shareOfGalaxy = theirColonies / Math.max(1, ctx.totalSystems);
-  if (shareOfGalaxy >= 0.38) score += 35;
-  else if (shareOfGalaxy >= 0.3) score += 15;
+  if (shareOfGalaxy >= 0.33) score += 45;
+  else if (shareOfGalaxy >= 0.25) score += 20;
   // long games grow restless (except for turtles)
   if (ctx.pers !== 'turtle') score += Math.max(0, Math.min(25, (ctx.turn - 110) / 5));
   if (state.players[rival]?.isHuman) score = score > 0 ? score * ctx.aggression : score / Math.max(0.3, ctx.aggression);
@@ -87,8 +87,17 @@ export function runDiplomacy(ctx: Ctx): void {
   // ── war ──
   const earliest = (prof.earliestWar + ctx.beh.warDelay);
   const wars = ctx.enemies.length;
+  let warships = 0;
+  for (const id in state.ships) {
+    const ship = state.ships[id];
+    if (ship.owner !== pid) continue;
+    const st = designStats(ctx, ship.designId);
+    if (st && st.weapons.length > 0 && st.hullId !== 'scout') warships++;
+  }
+  // early on nobody fights on two fronts
+  const maxWars = ctx.turn < 70 ? 1 : prof.maxWars;
   let boxedIn: boolean | null = null;
-  if (wars < prof.maxWars && ctx.turn - d.lastWar >= 6) {
+  if (wars < maxWars && warships >= 3 && ctx.turn - d.lastWar >= 10) {
     let target: PlayerId | null = null;
     let best = WAR_THRESHOLD;
     for (const r of ctx.contacts) {

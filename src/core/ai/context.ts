@@ -205,6 +205,8 @@ export function buildContext(state: GameState, pid: PlayerId): Ctx {
     const intel = me.systemIntel[id];
     if (intel && intel.owner === pid) {
       me.systemIntel[id] = { owner: sys.owner, turn: state.turn };
+      // its platforms died with it; whatever took it shows up in our sightings
+      if (sys.owner !== null) mem.sysDef[id] = { platforms: 0, fleet: 0, turn: state.turn - 1 };
       ctx.known.push({ sys, owner: sys.owner, turn: state.turn });
       continue;
     }

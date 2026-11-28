@@ -198,6 +198,8 @@ export function runDesigns(ctx: Ctx): void {
   const intel = foe !== null ? profileOf(ctx, foe) : emptyProfile();
   const sig = `${me.unlockedComponents.length}|${me.unlockedHulls.length}|${foe ?? '-'}|${profileSig(intel)}`;
   const wanted = wantedHulls(me);
+  // a dedicated missile boat is pointless against a fleet bristling with point defence
+  if (intel.samples > 0 && intel.pointDefence >= 0.75) delete wanted.strike;
   const missingRole = (Object.keys(wanted) as DesignRole[]).some((r) => !roleDesign(ctx, r));
   if (sig === dm.sig && !missingRole) return;
   // react at a measured pace unless a role has no design at all (new hull unlocked, first turn)

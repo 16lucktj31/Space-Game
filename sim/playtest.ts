@@ -162,7 +162,7 @@ export interface GameOptions {
 
 export interface FactionReport {
   id: number; name: string; personality: Personality; alive: boolean;
-  colonies: number; maxColonies: number; coloniesAt40: number; ships: number; techs: number; credits: number;
+  colonies: number; maxColonies: number; coloniesAt40: number; techsAt80: number; rpAt80: number; platformsPerColony: number; ships: number; techs: number; credits: number;
   battles: number; platforms: number; maxWarships: number; shipsBuilt: number; warsDeclared: number;
 }
 
@@ -200,6 +200,10 @@ export function playGame(opts: GameOptions): GameReport {
   const n = state.players.length;
   const maxColonies = new Array<number>(n).fill(1);
   const coloniesAt40 = new Array<number>(n).fill(0);
+  const techsAt80 = new Array<number>(n).fill(-1);
+  const rpAt80 = new Array<number>(n).fill(-1);
+  const platRatioSum = new Array<number>(n).fill(0);
+  const platRatioN = new Array<number>(n).fill(0);
   const maxWarships = new Array<number>(n).fill(0);
   const maxPlatforms = new Array<number>(n).fill(0);
   const bankruptRun = new Array<number>(n).fill(0);
@@ -277,6 +281,11 @@ export function playGame(opts: GameOptions): GameReport {
       maxWarships[i] = Math.max(maxWarships[i], snap.warships[i]);
       maxPlatforms[i] = Math.max(maxPlatforms[i], snap.platforms[i]);
       if (state.turn === 40) coloniesAt40[i] = snap.colonies[i];
+      if (state.turn === 80 && p.alive) {
+        techsAt80[i] = p.research.researched.length;
+        rpAt80[i] = p.research.researched.reduce((a, t) => a + (TECHS[t]?.cost ?? 0), 0);
+      }
+      if (p.alive && state.turn >= 40 && snap.colonies[i] > 0) { platRatioSum[i] += snap.platforms[i] / snap.colonies[i]; platRatioN[i]++; }
       if (!p.alive) continue;
       bankruptRun[i] = bankruptTurns(state, i) > 0 ? bankruptRun[i] + 1 : 0;
       worstBankrupt[i] = Math.max(worstBankrupt[i], bankruptRun[i]);
@@ -328,7 +337,8 @@ export function playGame(opts: GameOptions): GameReport {
   const snap = snapshot();
   const factions: FactionReport[] = state.players.map((p, i) => ({
     id: i, name: p.name, personality: persOf(i), alive: p.alive,
-    colonies: snap.colonies[i], maxColonies: maxColonies[i], coloniesAt40: coloniesAt40[i] || snap.colonies[i], ships: snap.ships[i],
+    colonies: snap.colonies[i], maxColonies: maxColonies[i], coloniesAt40: coloniesAt40[i] || snap.colonies[i], techsAt80: techsAt80[i], rpAt80: rpAt80[i],
+    platformsPerColony: platRatioN[i] ? platRatioSum[i] / platRatioN[i] : 0, ships: snap.ships[i],
     techs: p.research.researched.length, credits: Math.round(p.credits),
     battles: p.stats.battlesWon + p.stats.battlesLost, platforms: maxPlatforms[i], maxWarships: maxWarships[i], shipsBuilt: p.stats.shipsBuilt,
     warsDeclared: (p.ai as { counters?: { warsDeclared?: number } } | null)?.counters?.warsDeclared ?? 0,
@@ -404,19 +414,22 @@ function main(): void {
       console.log(`${r.options.seed.padEnd(12)} ${r.options.size.padEnd(7)} ${String(r.options.aiCount).padEnd(3)} ${r.options.difficulty.padEnd(7)} `
         + `${`${r.winnerName} (${r.winnerPersonality ?? '-'})`.padEnd(21).slice(0, 34)} ${(r.type ?? '-').padEnd(10)} ${String(r.turn).padStart(4)} ${String(r.wars).padStart(5)} ${String(r.battles).padStart(7)} ${String(r.captures).padStart(8)}`);
     }
-    const by: Record<string, { n: number; battles: number; platforms: number; col40: number; techs: number; wars: number; wins: number }> = {};
+    const by: Record<string, { n: number; battles: number; plat: number; platN: number; col40: number; techs: number; t80: number; rp80: number; t80n: number; wars: number; wins: number; alive: number }> = {};
     for (const r of reports) {
       for (const f of r.factions) {
-        const b = (by[f.personality] ??= { n: 0, battles: 0, platforms: 0, col40: 0, techs: 0, wars: 0, wins: 0 });
-        b.n++; b.battles += f.battles; b.platforms += f.platforms; b.col40 += f.coloniesAt40; b.techs += f.techs; b.wars += f.warsDeclared;
+        const b = (by[f.personality] ??= { n: 0, battles: 0, plat: 0, platN: 0, col40: 0, techs: 0, t80: 0, rp80: 0, t80n: 0, wars: 0, wins: 0, alive: 0 });
+        b.n++; b.battles += f.battles / Math.max(1, r.turn) * 100; b.col40 += f.coloniesAt40; b.techs += f.techs; b.wars += f.warsDeclared;
+        if (f.platformsPerColony > 0 || f.maxColonies > 0) { b.plat += f.platformsPerColony; b.platN++; }
+        if (f.techsAt80 >= 0) { b.t80 += f.techsAt80; b.rp80 += f.rpAt80; b.t80n++; }
+        if (f.alive) b.alive++;
         if (r.winner === f.id) b.wins++;
       }
     }
-    console.log('\npersonality  games wins  battles  wars-declared  platforms  colonies@40  techs   (averages per game)');
+    console.log('\npersonality  seats wins survived  battles/100t  wars-declared  platforms/colony  colonies@40  techs@80  RP@80  techs@end   (averages)');
     for (const p of Object.keys(by)) {
       const b = by[p];
-      const a = (x: number): string => (x / b.n).toFixed(1).padStart(6);
-      console.log(`${p.padEnd(12)} ${String(b.n).padStart(5)} ${String(b.wins).padStart(4)}  ${a(b.battles)}  ${a(b.wars)}         ${a(b.platforms)}     ${a(b.col40)}      ${a(b.techs)}`);
+      const a = (x: number, d = b.n): string => (x / Math.max(1, d)).toFixed(1).padStart(6);
+      console.log(`${p.padEnd(12)} ${String(b.n).padStart(5)} ${String(b.wins).padStart(4)} ${String(b.alive).padStart(8)}  ${a(b.battles)}        ${a(b.wars)}         ${a(b.plat, b.platN)}            ${a(b.col40)}       ${a(b.t80, b.t80n)}  ${String(Math.round(b.rp80 / Math.max(1, b.t80n))).padStart(5)}    ${a(b.techs)}`);
     }
     const types: Record<string, number> = {};
     for (const r of reports) types[r.type ?? 'none'] = (types[r.type ?? 'none'] ?? 0) + 1;

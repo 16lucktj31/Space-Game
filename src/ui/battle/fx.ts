@@ -196,7 +196,11 @@ export class Fx {
     if (this.muted) return;
     // nudge apart from texts that were just spawned at the same spot
     let yy = y;
-    for (const t of this.texts) if (this.now - t.t0 < 260 && Math.abs(t.x - x) < 40 && Math.abs(t.y - yy) < 13) yy -= 15;
+    for (let pass = 0; pass < 6; pass++) {
+      const clash = this.texts.some((t) => this.now - t.t0 < 420 && Math.abs(t.x - x) < 34 && Math.abs(t.y - yy) < 15);
+      if (!clash) break;
+      yy -= 17;
+    }
     this.texts.push({ x, y: yy, text, color, px, t0: this.now, dur, rise, bold });
   }
   shake(px: number): void {
