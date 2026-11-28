@@ -38,6 +38,8 @@ export interface Placement {
   dock?: Dock;
   /** rectangles the card should try not to cover (open panels, the End Turn button…) */
   avoid?: Rect[];
+  /** things on the map the card should really not hide (e.g. the selected ship) */
+  keep?: Rect[];
   /** show the `missing` text of the card */
   missing?: boolean;
   /** dim the whole screen a little (welcome / wrap-up cards) */
@@ -186,6 +188,7 @@ export function createCoach(layer: HTMLElement, on: { next(): void; skip(): void
       const t = p.target;
       const key = [W, H, cardW, cardH, celebrating, p.veil, p.dock, t ? `${Math.round(t.x)},${Math.round(t.y)},${Math.round(t.w)},${Math.round(t.h)}` : '-',
         (p.extras ?? []).map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)}`).join(';'),
+        (p.keep ?? []).map((r) => `${Math.round(r.x)},${Math.round(r.y)}`).join(';'),
         (p.avoid ?? []).map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`).join(';')].join('|');
       if (key === lastKey) return;
       lastKey = key;
@@ -244,6 +247,7 @@ export function createCoach(layer: HTMLElement, on: { next(): void; skip(): void
           cost += overlap(r, tr) * 10;
           if (s === 'right' || s === 'left') cost += Math.abs(qx - px) * 400; else cost += Math.abs(qy - py) * 400;
           for (const a of p.avoid ?? []) cost += overlap(r, a) / 40;
+          for (const a of p.keep ?? []) cost += overlap(r, a) * 2;
           if (cost < best) { best = cost; x = qx; y = qy; side = s; }
         });
       }

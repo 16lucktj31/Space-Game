@@ -45,6 +45,8 @@ export interface Step {
   next?: string;
   target?(c: Ctx): TargetResult;
   extras?(c: Ctx): Element[];
+  /** map hexes the card should not cover */
+  keep?(c: Ctx): Hex[];
   prefer?: Side[];
   dock?: Dock;
   veil?: boolean;
@@ -249,6 +251,7 @@ export const STEPS: Step[] = [
       p('The lit-up hexes show how far this ship can fly ', b('this turn'), '.'),
       p(b('Right-click'), ' a dark hex far away — the ring marks a good one — to send it there. Long trips carry on by themselves every turn.'),
     ],
+    keep: (c) => { const f = selectedOwnFleet(c); return f ? [f.hex] : []; },
     missing: (_c, why) => (why === 'zoom'
       ? [p('No dark hexes in view. ', b('Zoom out'), ' with the scroll wheel, then right-click a dark hex.')]
       : [p('No ship is selected. ', b('Left-click'), ' one of your scouts first.')]),

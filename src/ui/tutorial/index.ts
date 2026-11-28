@@ -337,6 +337,14 @@ function startSession(ui: UI): (() => void) | null {
         const pl = resolve(res, base);
         pl.missing = !!why && !!step.missing;
         pl.extras = step.extras ? step.extras(c).map(rectOf) : [];
+        if (step.keep) {
+          pl.keep = [];
+          for (const hex of step.keep(c)) {
+            const pt = mapHexToScreen(hex);
+            const rad = hexRadius(hex) * 1.2;
+            if (pt) pl.keep.push({ x: pt.x - rad, y: pt.y - rad, w: rad * 2, h: rad * 2 });
+          }
+        }
         coach.place(pl);
       } else if (mode === 'tips' && tip) {
         coach.place(resolve(tip.target(c), { target: null, prefer: tip.prefer, dock: 'bottom' }));
