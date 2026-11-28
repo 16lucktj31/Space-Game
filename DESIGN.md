@@ -23,6 +23,8 @@ This document is the contract every part of the code follows. The *exact* shared
 | Outpost ship | A fixed, unarmed design (not a seventh hull class in the designer) that is consumed when it claims a system | Keeps the six hull classes clean |
 | AI honesty | The AI only uses what its own sensors have seen on every difficulty. Easy/Hard change AI income (×0.75 / ×1.3) and aggression, never vision | "No cheating with hidden info" |
 | State | One plain-JSON `GameState` object, mutated in place by core functions; seeded RNG stored in the state | Saves are just `JSON.stringify`; games are reproducible from the seed |
+| Capitals | Every capital has one free "home guard" defence platform | Stops a single early raider eliminating a faction |
+| Pacing | Later-era tech costs are scaled down and the Dyson Sphere costs 1,800 production | AI-vs-AI playtests ended before the late eras were reached |
 | Fonts | Orbitron (headings) + Exo 2 (body), bundled locally | Sci-fi look, works offline |
 
 ---
