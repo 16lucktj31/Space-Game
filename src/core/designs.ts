@@ -170,8 +170,8 @@ export function validateDesign(
   const check = (id: ComponentId, slot: 'weapon' | 'utility'): void => {
     const c: ComponentDef | undefined = COMPONENTS[id];
     counts[id] = (counts[id] ?? 0) + 1;
-    if (seen.has(id)) return;
-    seen.add(id);
+    if (seen.has(`${slot}:${id}`)) return;
+    seen.add(`${slot}:${id}`);
     if (!c) { problems.push(`Unknown component "${id}".`); return; }
     if (c.slot !== slot) problems.push(`${c.name} does not fit in a ${slot} slot.`);
     if (!player.unlockedComponents.includes(id)) problems.push(`${c.name} has not been researched yet.`);

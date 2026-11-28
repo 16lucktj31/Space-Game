@@ -24,15 +24,13 @@ export class Clock {
     this.now += dt;
     if (this.skip) this.flush();
     if (this.tweens.length) {
-      const still: typeof this.tweens = [];
-      for (const tw of this.tweens.slice()) {
+      const cur = this.tweens;
+      this.tweens = []; // tweens started from inside a callback land here and are kept
+      for (const tw of cur) {
         const t = clamp((this.now - tw.t0) / tw.dur, 0, 1);
         try { tw.fn(t); } catch (err) { console.error(err); }
-        if (t >= 1) tw.res(); else still.push(tw);
+        if (t >= 1) tw.res(); else this.tweens.push(tw);
       }
-      // tweens started from inside a tween callback were pushed onto this.tweens meanwhile
-      const fresh = this.tweens.filter((x) => !still.includes(x) && (this.now - x.t0) < x.dur && x.t0 === this.now);
-      this.tweens = still.concat(fresh);
     }
     if (this.waits.length) {
       const due = this.waits.filter((w) => w.at <= this.now);
