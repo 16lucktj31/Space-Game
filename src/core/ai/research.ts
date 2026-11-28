@@ -2,7 +2,7 @@
 import { BUILDINGS } from '../data/buildings';
 import { COMPONENTS } from '../data/components';
 import { FINAL_TECH, TECH_LIST, TECHS } from '../data/techs';
-import { availableTechs, canResearch, researchChain, setResearch } from '../research';
+import { availableTechs, canResearch, queueResearch, researchChain, setResearch } from '../research';
 import type { Era, TechDef, TechId } from '../types';
 import type { Ctx } from './context';
 import { emptyProfile, mainEnemy, profileOf, type EnemyProfile } from './intel';
@@ -116,13 +116,22 @@ export function runResearch(ctx: Ctx): void {
   const r = me.research;
   const stale = !!r.current && !canResearch(me, r.current);
   const due = ctx.turn - mem.researchEval >= ctx.beh.reactEvery;
-  if (r.current && !stale && !due) return;
+  if (r.current && !stale && !due && r.queue.length >= 2) return;
   const ranked = scoreTechs(ctx);
   if (ranked.length === 0) return;
+  // always keep one tech lined up behind the current one so overflow is never wasted
+  const lineUp = (): void => {
+    for (const x of ranked) {
+      if (r.queue.length >= 2) return;
+      if (x.id !== r.current && !r.queue.includes(x.id)) queueResearch(state, ctx.pid, x.id);
+    }
+  };
+  if (r.current && !stale && !due) { lineUp(); return; }
   mem.researchEval = ctx.turn;
   if (!r.current || stale) {
     r.queue = [];
     setResearch(state, ctx.pid, ranked[0].id);
+    lineUp();
     return;
   }
   // switch only for something clearly better (progress on the old tech is banked by research.ts)
@@ -133,4 +142,5 @@ export function runResearch(ctx: Ctx): void {
     r.queue = [];
     setResearch(state, ctx.pid, ranked[0].id);
   }
+  lineUp();
 }

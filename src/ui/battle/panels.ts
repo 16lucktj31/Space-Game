@@ -7,7 +7,7 @@ import {
 import { COUNTER_TABLE, WEAPON_COUNTER_TEXT } from '../../core/designs';
 import { COLOR, fmt, h, ICON } from '../dom';
 import { ARC_COLOR, arcBonusText, type UnitView } from './scene';
-import { facingAngle, hullName, pct, WEAPON_LABEL, WEAPON_PLURAL, WEAPON_TYPES, weaponGroups, type WeaponGroup } from './util';
+import { facingAngle, hullName, pct, WEAPON_PLURAL, WEAPON_TYPES, weaponGroups, type WeaponGroup } from './util';
 
 export const dot = (color: string, hollow = false): HTMLElement =>
   h('span', { class: `bt-dot${hollow ? ' hollow' : ''}`, style: `color:${color}` });
@@ -238,4 +238,3 @@ export function helpContent(): HTMLElement {
   );
 }
 
-export { WEAPON_LABEL };

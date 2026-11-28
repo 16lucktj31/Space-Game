@@ -181,7 +181,7 @@ export function runEconomy(ctx: Ctx): void {
   // ── shipyards wanted ──
   let yards = 0;
   for (const s of ctx.mySystems) if (countBuilding(s, 'shipyard', true) > 0) yards++;
-  const yardsWanted = 1 + Math.floor(ctx.mySystems.length / 4);
+  const yardsWanted = 1 + Math.floor(ctx.mySystems.length / 3);
 
   const order = [...ctx.mySystems].sort((a, b) => yields[b.id].production - yields[a.id].production || (a.id < b.id ? -1 : 1));
   for (const s of order) {
@@ -193,7 +193,9 @@ export function runEconomy(ctx: Ctx): void {
     const border = borderDistance(ctx, s);
     let guard = 4;
     while (colony.queue.length < 2 && guard-- > 0) {
-      const shipQueued = colony.queue.some((q) => q.kind === 'ship');
+      // well under strength: yards build ships back to back
+      const underStrength = warUpkeep() < budget * 0.6 && !poor && ctx.turn >= 12;
+      const shipQueued = colony.queue.some((q) => q.kind === 'ship') && !(underStrength && colony.queue.length === 1 && colony.queue[0].kind === 'ship');
       let done = false;
 
       // ships (one at a time per yard; the Dyson colony builds nothing else that costs real production)
@@ -219,7 +221,7 @@ export function runEconomy(ctx: Ctx): void {
           return true;
         };
         done = warFirst ? tryWar() || tryOutpost() || tryScout() : tryOutpost() || tryScout() || tryWar();
-        if (done && (threat > 0 || (warFirst && colony.queue.length === 2 && colony.queue[0].kind === 'building' && colony.queue[0].progress === 0))) {
+        if (done && (threat > 0 || ((warFirst || underStrength) && colony.queue.length === 2 && colony.queue[0].kind === 'building' && colony.queue[0].progress === 0))) {
           const item = colony.queue[colony.queue.length - 1];
           moveQueueItem(state, s.id, item.id, -1);
         }
@@ -242,7 +244,7 @@ export function runEconomy(ctx: Ctx): void {
     }
   }
 
-  runRush(ctx, threatened, atWar);
+  runRush(ctx, threatened, atWar || warUpkeep() < budget * 0.7);
 }
 
 function pickBuilding(
@@ -271,7 +273,7 @@ function pickBuilding(
         score = 2.75 * prof.wCredits * creditNeed * dim;
         break;
       case 'shipyard':
-        score = noYards ? 50 : wantYard && y.production >= 5 ? 6 : 0;
+        score = noYards ? 50 : wantYard && y.production >= 4 ? 6 : 0;
         break;
       case 'defence_platform': {
         let want = border <= 7 ? prof.borderPlatforms : prof.platforms;
@@ -350,7 +352,7 @@ function runRush(ctx: Ctx, threatened: Record<Id, number>, atWar: boolean): void
       else if (item.kind === 'building' && prod < 4) prio = item.ref === 'trade_hub' && income.net < 3 ? 70 : 50;
       else if (atWar && st && st.weapons.length > 0 && st.hullId !== 'scout') prio = 40;
       else if (item.kind === 'building' && item.ref === 'trade_hub' && income.net < 3) prio = 45;
-      else if (turnsLeft > 5 && me.credits > reserve + 150) prio = 20;
+      else if (turnsLeft > 3 && me.credits > reserve + 60) prio = 20;
       if (prio <= 0) continue;
       prio += Math.min(9, turnsLeft / 3) - cost / 1000;
       if (prio > bestPrio) { bestPrio = prio; best = { sys: s.id, item: item.id, cost }; }
