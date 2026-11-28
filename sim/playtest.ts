@@ -162,7 +162,7 @@ export interface GameOptions {
 
 export interface FactionReport {
   id: number; name: string; personality: Personality; alive: boolean;
-  colonies: number; maxColonies: number; coloniesAt40: number; techsAt80: number; rpAt80: number; platformsPerColony: number; ships: number; techs: number; credits: number;
+  colonies: number; maxColonies: number; coloniesAt40: number; techsAt80: number; rpAt80: number; warshipsAt50: number; warshipsAt100: number; bankruptWorst: number; aiBattles: number; captured: number; aiAttackShips: number; aiDefendShips: number; platformsPerColony: number; ships: number; techs: number; credits: number;
   battles: number; platforms: number; maxWarships: number; shipsBuilt: number; warsDeclared: number;
 }
 
@@ -202,6 +202,8 @@ export function playGame(opts: GameOptions): GameReport {
   const coloniesAt40 = new Array<number>(n).fill(0);
   const techsAt80 = new Array<number>(n).fill(-1);
   const rpAt80 = new Array<number>(n).fill(-1);
+  const warAt50 = new Array<number>(n).fill(-1);
+  const warAt100 = new Array<number>(n).fill(-1);
   const platRatioSum = new Array<number>(n).fill(0);
   const platRatioN = new Array<number>(n).fill(0);
   const maxWarships = new Array<number>(n).fill(0);
@@ -213,6 +215,7 @@ export function playGame(opts: GameOptions): GameReport {
   const warState: Record<string, boolean> = {};
   let wars = 0;
   let captures = 0;
+  const capturesBy: number[] = new Array<number>(n).fill(0);
   let lastEvent = 0;
   let aiTotal = 0; let aiMax = 0; let aiCount = 0;
   let roundTotal = 0; let roundMax = 0; let rounds = 0;
@@ -261,7 +264,7 @@ export function playGame(opts: GameOptions): GameReport {
       const num = Number(ev.id.replace(/^\D+/, ''));
       if (!(num > lastEvent)) continue;
       if (ev.type === 'info' && ev.text.includes('hesitated')) err(`turn ${turn}: ${ev.text}`);
-      if (ev.type === 'system_captured') captures++;
+      if (ev.type === 'system_captured') { captures++; capturesBy[ev.player] = (capturesBy[ev.player] ?? 0) + 1; }
     }
     lastEvent = state.nextId;
     for (const p of state.players) {
@@ -281,6 +284,9 @@ export function playGame(opts: GameOptions): GameReport {
       maxWarships[i] = Math.max(maxWarships[i], snap.warships[i]);
       maxPlatforms[i] = Math.max(maxPlatforms[i], snap.platforms[i]);
       if (state.turn === 40) coloniesAt40[i] = snap.colonies[i];
+      // fleet sizes are reported for healthy factions: alive with at least 5 colonies at that point
+      if (state.turn === 50 && p.alive && snap.colonies[i] >= 5) warAt50[i] = snap.warships[i];
+      if (state.turn === 100 && p.alive && snap.colonies[i] >= 5) warAt100[i] = snap.warships[i];
       if (state.turn === 80 && p.alive) {
         techsAt80[i] = p.research.researched.length;
         rpAt80[i] = p.research.researched.reduce((a, t) => a + (TECHS[t]?.cost ?? 0), 0);
@@ -334,10 +340,12 @@ export function playGame(opts: GameOptions): GameReport {
     }
   }
 
+  const counter = (p: { ai: unknown }, k: string): number => ((p.ai as { counters?: Record<string, number> } | null)?.counters?.[k]) ?? 0;
   const snap = snapshot();
   const factions: FactionReport[] = state.players.map((p, i) => ({
     id: i, name: p.name, personality: persOf(i), alive: p.alive,
-    colonies: snap.colonies[i], maxColonies: maxColonies[i], coloniesAt40: coloniesAt40[i] || snap.colonies[i], techsAt80: techsAt80[i], rpAt80: rpAt80[i],
+    colonies: snap.colonies[i], maxColonies: maxColonies[i], coloniesAt40: coloniesAt40[i] || snap.colonies[i], techsAt80: techsAt80[i], rpAt80: rpAt80[i], warshipsAt50: warAt50[i], warshipsAt100: warAt100[i], bankruptWorst: worstBankrupt[i],
+    aiBattles: counter(p, 'battles'), captured: capturesBy[i] ?? 0, aiAttackShips: counter(p, 'attackShips'), aiDefendShips: counter(p, 'defendShips'),
     platformsPerColony: platRatioN[i] ? platRatioSum[i] / platRatioN[i] : 0, ships: snap.ships[i],
     techs: p.research.researched.length, credits: Math.round(p.credits),
     battles: p.stats.battlesWon + p.stats.battlesLost, platforms: maxPlatforms[i], maxWarships: maxWarships[i], shipsBuilt: p.stats.shipsBuilt,
@@ -348,7 +356,7 @@ export function playGame(opts: GameOptions): GameReport {
     if (turns >= 60 && f.maxColonies <= 1) warn(`${f.name} (${f.personality}) never expanded`);
     if (turns >= 40 && f.techs === 0) err(`${f.name} (${f.personality}) never researched anything`);
     if (turns >= 80 && f.maxWarships === 0) warn(`${f.name} (${f.personality}) never built a warship`);
-    if (worstBankrupt[f.id] >= 20) warn(`${f.name} (${f.personality}) was bankrupt for ${worstBankrupt[f.id]} turns in a row`);
+    if (worstBankrupt[f.id] >= 8) warn(`${f.name} (${f.personality}) was bankrupt for ${worstBankrupt[f.id]} turns in a row`);
   }
   if (!state.winner) err(`no winner after ${opts.maxTurns} turns`);
   let battles = 0;
@@ -431,6 +439,25 @@ function main(): void {
       const a = (x: number, d = b.n): string => (x / Math.max(1, d)).toFixed(1).padStart(6);
       console.log(`${p.padEnd(12)} ${String(b.n).padStart(5)} ${String(b.wins).padStart(4)} ${String(b.alive).padStart(8)}  ${a(b.battles)}        ${a(b.wars)}         ${a(b.plat, b.platN)}            ${a(b.col40)}       ${a(b.t80, b.t80n)}  ${String(Math.round(b.rp80 / Math.max(1, b.t80n))).padStart(5)}    ${a(b.techs)}`);
     }
+    const fl: Record<string, { w50: number; n50: number; w100: number; n100: number; b: number; a: number; d: number; cap: number; seats: number }> = {};
+    let tb = 0; let ta = 0; let td = 0; let bankrupt = 0;
+    for (const r of reports) {
+      for (const f of r.factions) {
+        const x = (fl[f.personality] ??= { w50: 0, n50: 0, w100: 0, n100: 0, b: 0, a: 0, d: 0, cap: 0, seats: 0 });
+        x.cap += f.captured; x.seats++;
+        if (f.warshipsAt50 >= 0) { x.w50 += f.warshipsAt50; x.n50++; }
+        if (f.warshipsAt100 >= 0) { x.w100 += f.warshipsAt100; x.n100++; }
+        x.b += f.aiBattles; x.a += f.aiAttackShips; x.d += f.aiDefendShips;
+        tb += f.aiBattles; ta += f.aiAttackShips; td += f.aiDefendShips;
+        if (f.bankruptWorst >= 8) bankrupt++;
+      }
+    }
+    console.log('\n(fleet sizes: factions alive with 5+ colonies at that turn)\npersonality  warships@T50  warships@T100  attacker ships/battle  defenders seen/battle  colonies captured/game');
+    for (const p of Object.keys(fl)) {
+      const x = fl[p];
+      console.log(`${p.padEnd(12)} ${(x.w50 / Math.max(1, x.n50)).toFixed(1).padStart(8)} (n=${x.n50}) ${(x.w100 / Math.max(1, x.n100)).toFixed(1).padStart(8)} (n=${x.n100})   ${(x.a / Math.max(1, x.b)).toFixed(1).padStart(8)}              ${(x.d / Math.max(1, x.b)).toFixed(1).padStart(8)}        ${(x.cap / Math.max(1, x.seats)).toFixed(1).padStart(6)}`);
+    }
+    console.log(`battle sides: attackers ${(ta / Math.max(1, tb)).toFixed(1)} ships, defenders (ships + platforms seen beforehand) ${(td / Math.max(1, tb)).toFixed(1)} over ${tb} AI-started battles · factions bankrupt 8+ turns in a row: ${bankrupt}`);
     const types: Record<string, number> = {};
     for (const r of reports) types[r.type ?? 'none'] = (types[r.type ?? 'none'] ?? 0) + 1;
     const ai = reports.reduce((a, r) => a + r.avgAiMs, 0) / reports.length;

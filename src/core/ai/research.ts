@@ -8,7 +8,7 @@ import type { Ctx } from './context';
 import { emptyProfile, mainEnemy, profileOf, type EnemyProfile } from './intel';
 
 const ERA_RANK: Record<Era, number> = { chemical: 0, fusion: 1, antimatter: 2, exotic: 3 };
-const HULL_VALUE: Record<string, number> = { destroyer: 30, cruiser: 40, carrier: 22, dreadnought: 45 };
+const HULL_VALUE: Record<string, number> = { destroyer: 45, cruiser: 50, carrier: 30, dreadnought: 50 };
 const BUILDING_VALUE: Record<string, number> = {
   trade_hub: 26, defence_platform: 30, sensor_array: 3, orbital_foundry: 16, research_institute: 16, stock_exchange: 12,
 };
@@ -105,14 +105,17 @@ export function scoreTechs(ctx: Ctx): { id: TechId; score: number }[] {
   const out: { id: TechId; score: number }[] = [];
   for (const t of avail) {
     let v = own[t.id] * ctx.prof.branch[t.branch] + lookahead(t.id, 1) * 2.2;
-    if (chain.has(t.id)) v = v * (1 + 0.35 * pull) + 4 * pull;
+    if (chain.has(t.id)) v = v * (1 + 0.35 * pull) + 7 * pull;
     let score = (v + 1) / Math.pow(t.cost, 0.8);
     // the cheap basics every empire needs come first, whatever its personality
     if (BASICS.includes(t.id)) score *= 3;
+    // real warships early: the destroyer hull and the road to it
+    if (t.id === 'warship_doctrine') score *= 2;
+    else if (t.id === 'rocketry') score *= 1.6;
     // …and nobody races two eras ahead while older techs are still open
     // (a faction set on the capstone may run further ahead along that one chain once the basics are in)
     const gap = Math.min(3, ERA_RANK[t.era] - oldest);
-    score *= chain.has(t.id) && pull >= 2 && done >= 16 ? ERA_GAP_CHAIN[gap] : ERA_GAP[gap];
+    score *= chain.has(t.id) && pull >= 2 && done >= 10 ? ERA_GAP_CHAIN[gap] : ERA_GAP[gap];
     out.push({ id: t.id, score });
   }
   out.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));

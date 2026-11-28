@@ -48,7 +48,7 @@ export interface AiMemory {
   sysDef: Record<Id, SysDef>;
   roles: Record<Id, FleetRole>;
   /** wars in progress: when they began for us and when we last took a colony */
-  wars: Record<number, { since: number; lastProgress: number; lost: number; taken: number }>;
+  wars: Record<number, { since: number; lastProgress: number; lost: number; taken: number; defensive?: boolean }>;
   /** the enemy colony the main task force is going for */
   targetSys: Id | null;
   targetTurn: number;
@@ -72,7 +72,11 @@ export interface AiMemory {
   /** errors swallowed by runAiTurn — the playtest fails on any */
   errors: number;
   lastError: string;
-  counters: { warsDeclared: number; peaceOffers: number; pactOffers: number; designsMade: number; rushes: number; scrapped: number };
+  counters: {
+    warsDeclared: number; peaceOffers: number; pactOffers: number; designsMade: number; rushes: number; scrapped: number;
+    /** battles this AI started, ships it sent into them, and defenders it had seen on the target hex */
+    battles?: number; attackShips?: number; defendShips?: number;
+  };
 }
 
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

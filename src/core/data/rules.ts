@@ -3,7 +3,7 @@ import type { Difficulty, GalaxySize, Personality } from '../types';
 
 export const GALAXY_RADIUS: Record<GalaxySize, number> = { small: 9, medium: 12, large: 15 };
 
-export const START_CREDITS = 120;
+export const START_CREDITS = 300;
 /** Fraction of all star systems one player must own for a Dominance victory. */
 export const DOMINANCE_FRACTION = 0.6;
 /** Credits needed per missing production point when rush-buying. */

@@ -42,6 +42,7 @@ vi.mock('../src/core/diplomacy', async (orig) => ({
 }));
 
 import { BUILDINGS, PROJECTS } from '../src/core/data/buildings';
+import { HULLS } from '../src/core/data/hulls';
 import { computeStats, starterDesigns } from '../src/core/designs';
 import { addAttitude } from '../src/core/diplomacy';
 import {
@@ -61,6 +62,12 @@ const NO_BONUS: Required<TechBonus> = { creditsPct: 0, productionPct: 0, researc
 const bonuses = (b: Partial<TechBonus> = {}) => vi.mocked(playerBonuses).mockReturnValue({ ...NO_BONUS, ...b });
 
 // Test capital: planets 7/8/4 + capital bonus + shipyard (+1 production)
+/** Upkeep numbers come from the data files so balance tuning does not break these tests. */
+const UP = {
+  yard: BUILDINGS.shipyard.upkeep, scout: HULLS.scout.upkeep, frigate: HULLS.frigate.upkeep, cruiser: HULLS.cruiser.upkeep,
+};
+const HUB = BUILDINGS.trade_hub.yields?.credits ?? 0;
+
 const CAP = {
   credits: 7 + CAPITAL_YIELDS.credits,
   production: 8 + CAPITAL_YIELDS.production + 1,
@@ -104,7 +111,7 @@ describe('colonyYields', () => {
     const sys = addSystem(state, { q: 0, r: 0 }, {
       owner: 0, planets: [planet(2, 3, 1), planet(1, 1.5, 0)], buildings: ['mine', 'mine', 'research_lab', 'trade_hub'],
     });
-    expect(colonyYields(state, sys.id)).toEqual({ credits: 8, production: 10.5, research: 4 });
+    expect(colonyYields(state, sys.id)).toEqual({ credits: 3 + HUB, production: 10.5, research: 4 });
   });
   it('adds the capital bonus', () => {
     expect(colonyYields(state, 'home0')).toEqual(CAP);
@@ -315,11 +322,12 @@ describe('processEconomy — income and upkeep', () => {
     enqueue(state, 'home0', 'building', 'mine');
     state.players[0].credits = 120;
     const forecast = playerIncome(state, 0);
-    expect(forecast).toEqual({ credits: CAP.credits, production: CAP.production, research: CAP.research, upkeep: 3, net: CAP.credits - 3 });
-    expect(playerUpkeep(state, 0)).toBe(3);
+    const upkeep = UP.yard + 2 * UP.scout;
+    expect(forecast).toEqual({ credits: CAP.credits, production: CAP.production, research: CAP.research, upkeep, net: CAP.credits - upkeep });
+    expect(playerUpkeep(state, 0)).toBe(upkeep);
     expect(state.players[0].credits).toBe(120); // playerIncome does not mutate
     processEconomy(state, 0);
-    expect(state.players[0].credits).toBe(120 + CAP.credits - 3);
+    expect(state.players[0].credits).toBe(120 + CAP.credits - upkeep);
     expect(state.players[0].lastIncome).toEqual(forecast);
     expect(processResearch).toHaveBeenCalledWith(state, 0, CAP.research);
   });
@@ -333,8 +341,8 @@ describe('processEconomy — income and upkeep', () => {
     const inc = playerIncome(state, 0);
     expect(inc.credits).toBe(CAP.credits + CAP.production / 4);
     processEconomy(state, 0);
-    expect(state.players[0].credits).toBe(CAP.credits + CAP.production / 4 - 1);
-    expect(state.players[0].lastIncome.net).toBe(CAP.credits + CAP.production / 4 - 1);
+    expect(state.players[0].credits).toBe(CAP.credits + CAP.production / 4 - UP.yard);
+    expect(state.players[0].lastIncome.net).toBe(CAP.credits + CAP.production / 4 - UP.yard);
   });
   it('skips dead players entirely', () => {
     state.players[1].alive = false;
@@ -352,17 +360,19 @@ describe('processEconomy — income and upkeep', () => {
     addFleet(state, 2, { q: 0, r: 0 }, ['p2-scout']);
     state.players[2].credits = 10;
     processEconomy(state, 2);
-    expect(state.players[2].credits).toBe(9);
-    expect(state.players[2].lastIncome).toEqual({ credits: 0, production: 0, research: 0, upkeep: 1, net: -1 });
+    expect(state.players[2].credits).toBe(10 - UP.scout);
+    expect(state.players[2].lastIncome).toEqual({ credits: 0, production: 0, research: 0, upkeep: UP.scout, net: -UP.scout });
   });
 });
 
 describe('processEconomy — bankruptcy', () => {
+  const BROKE_FRIGATES = Math.ceil((CAP.credits + 5) / UP.frigate);
+  const BROKE_UPKEEP = BROKE_FRIGATES * UP.frigate + UP.cruiser + UP.yard;
   const makeBroke = () => {
-    // 8 frigates = 16 upkeep + shipyard 1 = 17 > 12 credits
-    addFleet(state, 0, { q: 0, r: 0 }, Array(8).fill('p0-frigate'));
+    // enough frigates that upkeep clearly exceeds the capital's credits, plus one cruiser
+    addFleet(state, 0, { q: 0, r: 0 }, Array(BROKE_FRIGATES).fill('p0-frigate'));
     addDesign(state, 0, 'p0-cruiser', 'cruiser');
-    addFleet(state, 0, { q: 1, r: 0 }, ['p0-cruiser']); // upkeep 5 → the most expensive ship
+    addFleet(state, 0, { q: 1, r: 0 }, ['p0-cruiser']); // the most expensive ship
     state.players[0].credits = 3;
     state.players[0].unlockedProjects.push('dyson_sphere');
     enqueue(state, 'home0', 'project', 'dyson_sphere'); // something big to pour production into
@@ -371,7 +381,7 @@ describe('processEconomy — bankruptcy', () => {
     makeBroke();
     const forecast = playerIncome(state, 0);
     expect(forecast.production).toBe(CAP.production / 2);
-    expect(forecast.net).toBe(CAP.credits - 22);
+    expect(forecast.net).toBe(CAP.credits - BROKE_UPKEEP);
     processEconomy(state, 0);
     expect(state.players[0].credits).toBe(0);
     expect(queueOf('home0')[0].progress).toBe(CAP.production / 2);
@@ -384,7 +394,7 @@ describe('processEconomy — bankruptcy', () => {
     makeBroke();
     state.players[0].credits = 100;
     processEconomy(state, 0);
-    expect(state.players[0].credits).toBe(100 + CAP.credits - 22);
+    expect(state.players[0].credits).toBe(100 + CAP.credits - BROKE_UPKEEP);
     expect(queueOf('home0')[0].progress).toBe(CAP.production);
     expect(bankruptTurns(state, 0)).toBe(0);
   });
@@ -472,7 +482,7 @@ describe('processEconomy — build queue', () => {
     queueOf('home0')[0].progress = 46; // needs 4, leaves CAP.production - 4
     state.players[0].credits = 0;
     processEconomy(state, 0);
-    expect(state.players[0].credits).toBe(CAP.credits - 1 + (CAP.production - 4) / 4);
+    expect(state.players[0].credits).toBe(CAP.credits - UP.yard + (CAP.production - 4) / 4);
   });
   it('drops items for retired or deleted designs and keeps going', () => {
     enqueue(state, 'home0', 'ship', 'p0-frigate');
@@ -622,7 +632,9 @@ describe('captureSystem', () => {
     state.rngState = 1;
     captureSystem(state, 'home1', 2);
     const kept = state.systems.home1.colony!.buildings.length;
-    expect(playerUpkeep(state, 2)).toBe(1 + kept);
+    const keptUpkeep = state.systems.home1.colony!.buildings.reduce((a, b) => a + BUILDINGS[b].upkeep, 0);
+    expect(playerUpkeep(state, 2)).toBe(BUILDINGS.shipyard.upkeep + keptUpkeep);
+    expect(kept).toBeGreaterThanOrEqual(0);
     expect(playerUpkeep(state, 1)).toBe(0);
   });
 });

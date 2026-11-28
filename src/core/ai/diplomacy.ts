@@ -58,7 +58,8 @@ export function runDiplomacy(ctx: Ctx): void {
 
   // bookkeeping for wars in progress
   for (const e of ctx.enemies) {
-    const w = (mem.wars[e] ??= { since: ctx.turn, lastProgress: ctx.turn, lost: 0, taken: 0 });
+    // a war we find ourselves in without having declared it was forced on us
+    const w = (mem.wars[e] ??= { since: ctx.turn, lastProgress: ctx.turn, lost: 0, taken: 0, defensive: true });
     if (colonies > mem.colonies) { w.lastProgress = ctx.turn; w.taken += colonies - mem.colonies; }
     if (colonies < mem.colonies) w.lost += mem.colonies - colonies;
   }
@@ -77,7 +78,7 @@ export function runDiplomacy(ctx: Ctx): void {
     const stalled = !!w && ctx.turn - w.lastProgress >= prof.warPatience && warTurns >= prof.warPatience;
     const overstretched = ctx.enemies.length > prof.maxWars;
     const winning = !!w && w.taken > w.lost && myStrength > theirs * 1.2;
-    if ((losing || stalled || overstretched) && !(winning && ctx.pers === 'warlord')) {
+    if ((losing || stalled || overstretched) && !winning) {
       d.lastPeace[e] = ctx.turn;
       mem.counters.peaceOffers += 1;
       aiPropose(state, pid, e, 'peace');
@@ -97,7 +98,8 @@ export function runDiplomacy(ctx: Ctx): void {
   // early on nobody fights on two fronts
   const maxWars = ctx.turn < 70 ? 1 : prof.maxWars;
   let boxedIn: boolean | null = null;
-  if (wars < maxWars && warships >= 3 && ctx.turn - d.lastWar >= 10) {
+  // nobody starts a war without a real task force (plus something to leave at home)
+  if (wars < maxWars && warships >= ctx.beh.minTaskForce + 2 && ctx.turn - d.lastWar >= 10) {
     let target: PlayerId | null = null;
     let best = WAR_THRESHOLD;
     for (const r of ctx.contacts) {

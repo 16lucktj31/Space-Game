@@ -283,9 +283,38 @@ function localDefence(ctx: Ctx, sys: StarSystem, except?: Id): number {
   return p;
 }
 
+/** Power of our war fleets sitting on a colony. */
+function localShips(ctx: Ctx, sys: StarSystem, power: Record<Id, number>): number {
+  let p = 0;
+  for (const f of myFleets(ctx)) if (f.hex.q === sys.hex.q && f.hex.r === sys.hex.r) p += power[f.id] ?? 0;
+  return p;
+}
+
+/** travel() toward a fight, keeping count of how many ships each side brought (for the playtest report). */
+function engage(ctx: Ctx, f: Fleet, hex: Hex): ReturnType<typeof travel> {
+  const mine = f.shipIds.length;
+  const res = travel(ctx, f, hex, 'war');
+  if (res === 'battle' || (res === 'dead' && !ctx.state.fleets[f.id])) {
+    let theirs = 0;
+    for (const id in ctx.mem.sightings) {
+      const s = ctx.mem.sightings[id];
+      if (s.q === hex.q && s.r === hex.r && ctx.enemies.includes(s.owner) && ctx.turn - s.turn <= 1) theirs += s.ships;
+    }
+    const sys = systemAt(ctx.state, hex);
+    if (sys) theirs += ctx.mem.sysDef[sys.id]?.platforms ?? 0;
+    const c = ctx.mem.counters;
+    c.battles = (c.battles ?? 0) + 1;
+    c.attackShips = (c.attackShips ?? 0) + mine;
+    c.defendShips = (c.defendShips ?? 0) + theirs;
+  }
+  return res;
+}
+
 /** The attack margin against a given defender (difficulty and, versus the human, aggression applied). */
 export function attackMargin(ctx: Ctx, defender: PlayerId): number {
   let m = ctx.prof.attackMargin * ctx.beh.marginMult;
+  // whoever attacked us gets hit back harder: no faction just sits there and takes it
+  if (ctx.mem.wars[defender]?.defensive) m = Math.max(1.05, m * 0.82);
   if (ctx.state.players[defender]?.isHuman) m /= 0.7 + 0.3 * ctx.aggression;
   return m;
 }
@@ -337,7 +366,8 @@ function runWarships(ctx: Ctx, fleets: Fleet[]): void {
   }
   // a warlord at war strips its garrisons; a turtle never does
   // at war the reserve shrinks: ships tied to posts lose wars (a turtle still keeps most of its guard)
-  const reserve = ctx.prof.reserve * (atWar ? (ctx.pers === 'turtle' ? 0.7 : 0.5) : 1);
+  const attacked = ctx.enemies.some((e) => ctx.mem.wars[e]?.defensive);
+  const reserve = ctx.prof.reserve * (atWar ? (ctx.pers === 'turtle' && !attacked ? 0.7 : 0.5) : 1);
   for (const f of fleets) {
     if (mem.roles[f.id]) continue;
     if (garrisonPower < reserve * total - 1e-6 && posts.length > 0) {
@@ -454,7 +484,7 @@ function runWarships(ctx: Ctx, fleets: Fleet[]): void {
       }
       if (pick) {
         if (role.task !== 'garrison') setRole(ctx, f, { kind: 'war', task: 'defend', target: key(pick.hex) });
-        const res = travel(ctx, f, pick.hex, 'war');
+        const res = engage(ctx, f, pick.hex);
         if (res !== 'blocked') continue;
       }
     }
@@ -462,7 +492,17 @@ function runWarships(ctx: Ctx, fleets: Fleet[]): void {
     // ── garrisons hold their post ──
     if (role.task === 'garrison' && role.sys) {
       const post = state.systems[role.sys];
-      if (post && post.owner === ctx.pid) { travel(ctx, f, post.hex, 'war'); continue; }
+      if (post && post.owner === ctx.pid) {
+        // a guard that cannot hold its post even with the platforms falls back on the army instead of dying alone
+        const danger = hostileNear(ctx, post.hex, 3);
+        const hold = platformCount(post) * (designStats(ctx, `p${ctx.pid}-platform`)?.power ?? 100) + localShips(ctx, post, power);
+        if (danger > 0 && hold < danger * 0.8 && rally.id !== post.id && hostileNear(ctx, rally.hex, 3) < danger) {
+          travel(ctx, f, rally.hex, 'war');
+          continue;
+        }
+        travel(ctx, f, post.hex, 'war');
+        continue;
+      }
       setRole(ctx, f, { kind: 'war', task: 'rally' });
     }
 
@@ -475,7 +515,7 @@ function runWarships(ctx: Ctx, fleets: Fleet[]): void {
         if (danger <= 0) continue;
         const d = distance(f.hex, s.hex);
         if (d > 8 || d >= helpD) continue;
-        if (localDefence(ctx, s, f.id) + p < danger * 0.7) continue; // hopeless: do not feed it
+        if (localDefence(ctx, s, f.id) + p < danger * 1.0) continue; // hopeless: do not feed it
         helpD = d; helpAt = s;
       }
       if (helpAt) {
@@ -494,7 +534,9 @@ function runWarships(ctx: Ctx, fleets: Fleet[]): void {
         const already = committed[t.k.sys.id] ?? 0;
         const need = t.est * attackMargin(ctx, owner);
         if (p + already < need) continue;
-        if (t.est > 30 && f.shipIds.length < ctx.beh.minTaskForce && already <= 0) continue;
+        // fleets go out as task forces, not one ship at a time (a lone raider may still take an empty colony next door)
+        const raid = t.est <= 1 && f.shipIds.length >= 2;
+        if (f.shipIds.length < ctx.beh.minTaskForce && !raid) continue;
         const cost = pathCost(ctx, 'war', f.hex, t.k.sys.hex);
         if (!(cost < 90)) continue;
         // do not walk past a stronger enemy stack sitting next to the target
@@ -504,7 +546,7 @@ function runWarships(ctx: Ctx, fleets: Fleet[]): void {
       if (best) {
         committed[best.k.sys.id] = (committed[best.k.sys.id] ?? 0) + p;
         setRole(ctx, f, { kind: 'war', task: 'attack', sys: best.k.sys.id, target: key(best.k.sys.hex) });
-        travel(ctx, f, best.k.sys.hex, 'war');
+        engage(ctx, f, best.k.sys.hex);
         continue;
       }
     }

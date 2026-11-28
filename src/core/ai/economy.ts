@@ -1,5 +1,5 @@
 /** Colony management: build queues, expansion, fleet size against income, rush-buying, the Dyson Sphere. */
-import { PROJECTS } from '../data/buildings';
+import { BUILDINGS, PROJECTS } from '../data/buildings';
 import {
   bankruptTurns, buildOptions, colonyYields, countBuilding, enqueue, hasBuiltProject, hasShipyard, maxBuildingSlots, moveQueueItem, playerIncome, rushCost,
   rushItem,
@@ -70,7 +70,24 @@ function borderDistance(ctx: Ctx, s: StarSystem): number {
   return best;
 }
 
-const ROLE_MIX: Record<DesignRole, number> = { line: 0.5, escort: 0.2, strike: 0.15, carrier: 0.15 };
+function isWarship(ctx: Ctx, designId: string): boolean {
+  const st = designStats(ctx, designId);
+  return !!st && st.weapons.length > 0 && st.hullId !== 'scout';
+}
+
+/** The cheapest current warship design (for filling the ranks quickly). */
+function cheapestWarship(ctx: Ctx): ShipDesign | null {
+  let best: ShipDesign | null = null;
+  let cost = Infinity;
+  for (const role of ['line', 'escort', 'strike'] as DesignRole[]) {
+    const d = roleDesign(ctx, role);
+    const st = d ? designStats(ctx, d.id) : null;
+    if (d && st && st.cost < cost) { cost = st.cost; best = d; }
+  }
+  return best;
+}
+
+const ROLE_MIX: Record<DesignRole, number> = { line: 0.42, escort: 0.28, strike: 0.15, carrier: 0.15 };
 
 /** Which warship design to lay down next, given what we already have, and what this colony can afford. */
 function pickWarship(ctx: Ctx, c: Census, production: number): ShipDesign | null {
@@ -88,7 +105,7 @@ function pickWarship(ctx: Ctx, c: Census, production: number): ShipDesign | null
   let share = 0;
   for (const o of options) share += ROLE_MIX[o.role];
   options.sort((a, b) => (a.have / Math.max(1, total) - ROLE_MIX[a.role] / share) - (b.have / Math.max(1, total) - ROLE_MIX[b.role] / share));
-  const maxCost = Math.max(100, production * 16);
+  const maxCost = Math.max(220, production * 25);
   for (const o of options) {
     const st = designStats(ctx, o.d.id);
     if (st && st.cost <= maxCost) return o.d;
@@ -156,16 +173,25 @@ export function runEconomy(ctx: Ctx): void {
   const scoutTarget = exploredCount / tiles < 0.9 ? prof.scouts : 1;
   let wantScouts = poor ? 0 : Math.min(1 - c.queued.scouts, scoutTarget - c.scouts - c.queued.scouts);
 
-  let share = prof.upkeepShare + (atWar ? 0.2 : 0) + (anyThreat ? 0.1 : 0) + (rivalPower > c.warPower * 1.2 ? 0.12 : 0);
-  if (ctx.turn < 12 && !atWar && !anyThreat) share *= 0.5; // expansion first
-  const budget = Math.max(prof.minWarships * 2 + c.scouts, income.credits * share);
-  const warUpkeep = (): number => c.shipUpkeep + c.queued.upkeep;
+  // ── how big a fleet do we want? It grows with the game; personality and war scale it ──
+  let fleetTarget = (3 + ctx.turn * 0.19) * prof.fleetSize;
+  if (atWar || anyThreat) fleetTarget *= 1.2;
+  if (rivalPower > c.warPower * 1.2) fleetTarget *= 1.1;
+  if (ctx.turn < 12 && !atWar && !anyThreat) fleetTarget = Math.min(fleetTarget, 1); // expansion first
+  fleetTarget = Math.max(prof.minWarships, Math.min(45, Math.round(fleetTarget)));
+  // hulls still on the slips count for half: they may be many turns away
+  const fleetNow = (): number => c.warships + 0.5 * c.queued.warships;
+  /** set when we want more ships but cannot pay their upkeep: time for trade hubs */
+  let incomeBottleneck = false;
   const canAffordShip = (upkeep: number): boolean => {
-    if (poor) return false;
-    if (warUpkeep() + upkeep > budget) return false;
+    if (fleetNow() >= fleetTarget) return false;
     const after = net - c.queued.upkeep - upkeep;
-    return after >= (atWar || anyThreat ? -2 : 1) || me.credits > 250 + 40 * Math.max(0, -after);
+    const ok = !poor && (after >= (atWar || anyThreat ? -1 : 0.5) || me.credits > 200 + 60 * Math.max(0, -after));
+    if (!ok) incomeBottleneck = true;
+    return ok;
   };
+  // probe once so building choices know about the bottleneck before any yard is visited
+  if (fleetNow() < fleetTarget && (poor || net - c.queued.upkeep - 1.5 < 0.5) && me.credits < 200) incomeBottleneck = true;
 
   // ── the Dyson Sphere ──
   const dysonUnlocked = me.unlockedProjects.includes('dyson_sphere') && !hasBuiltProject(state, pid, 'dyson_sphere');
@@ -191,9 +217,10 @@ export function runEconomy(ctx: Ctx): void {
   // ── shipyards wanted ──
   let yards = 0;
   for (const s of ctx.mySystems) if (countBuilding(s, 'shipyard', true) > 0) yards++;
-  const yardsWanted = 1 + Math.floor(ctx.mySystems.length / 3);
+  const yardsWanted = 1 + Math.floor(ctx.mySystems.length / 2);
 
   const order = [...ctx.mySystems].sort((a, b) => yields[b.id].production - yields[a.id].production || (a.id < b.id ? -1 : 1));
+  const fillQueues = (): void => {
   for (const s of order) {
     const colony = s.colony;
     if (!colony) continue;
@@ -202,15 +229,28 @@ export function runEconomy(ctx: Ctx): void {
     const threat = threatened[s.id] ?? 0;
     const border = borderDistance(ctx, s);
     let guard = 4;
+    // a yard busy with an outpost or scout still lays down a warship behind it (credits may buy it out early)
+    if (yard && dysonAt !== s.id && ctx.turn >= 12 && colony.queue.length >= 2 && colony.queue.length < 4
+      && !colony.queue.some((q) => q.kind === 'ship' && isWarship(ctx, q.ref))) {
+      const d = pickWarship(ctx, c, y.production);
+      const st = d ? designStats(ctx, d.id) : null;
+      if (d && st && canAffordShip(st.upkeep) && enqueue(state, s.id, 'ship', d.id)) {
+        c.queued.warships++; c.queued.upkeep += st.upkeep; c.queued.byDesign[d.id] = (c.queued.byDesign[d.id] ?? 0) + 1;
+      }
+    }
     while (colony.queue.length < 2 && guard-- > 0) {
       // well under strength: yards build ships back to back
-      const underStrength = (atWar || warUpkeep() < budget * 0.6) && !poor && ctx.turn >= 12;
-      const shipQueued = colony.queue.some((q) => q.kind === 'ship') && !(underStrength && colony.queue.length === 1 && colony.queue[0].kind === 'ship');
+      const underStrength = (atWar || fleetNow() < fleetTarget * 0.8) && !poor && ctx.turn >= 12;
+      // a developed yard builds nothing but ships while the fleet is short; a young one alternates ship / building
+      const developed = colony.buildings.length >= 5 || fleetNow() < fleetTarget * 0.5;
+      const shipQueued = colony.queue.some((q) => q.kind === 'ship')
+        && !(underStrength && developed && colony.queue.length === 1 && colony.queue[0].kind === 'ship');
       let done = false;
 
       // ships (one at a time per yard; the Dyson colony builds nothing else that costs real production)
       if (yard && !shipQueued && dysonAt !== s.id) {
-        const warFirst = atWar || anyThreat;
+        // war, danger, or simply no fleet to speak of while a colony ship is already on its way
+        const warFirst = atWar || anyThreat || (ctx.turn >= 12 && fleetNow() < fleetTarget * 0.5 && c.outposts + c.queued.outposts > 0);
         const tryWar = (): boolean => {
           const d = pickWarship(ctx, c, y.production);
           const st = d ? designStats(ctx, d.id) : null;
@@ -239,7 +279,7 @@ export function runEconomy(ctx: Ctx): void {
       if (done) continue;
 
       // buildings
-      const pick = pickBuilding(ctx, s, y, net, threat, border, yards < yardsWanted, yards === 0, dysonAt === s.id);
+      const pick = pickBuilding(ctx, s, y, net, threat, border, yards < yardsWanted, yards === 0, dysonAt === s.id, incomeBottleneck, c.warships < fleetTarget * 0.8);
       if (pick && enqueue(state, s.id, 'building', pick)) {
         if (pick === 'shipyard') yards++;
         // production buildings pay for themselves well before a megaproject finishes
@@ -253,18 +293,51 @@ export function runEconomy(ctx: Ctx): void {
       break;
     }
   }
+  };
+  fillQueues();
 
-  runRush(ctx, threatened, atWar || warUpkeep() < budget * 0.7);
+  // ── surplus credits become warships: order one at a yard and pay for it outright ──
+  if (ctx.turn >= 10) {
+    const yardsBest = order.filter((s) => hasShipyard(s));
+    for (let n = 0; n < 2 && yardsBest.length > 0; n++) {
+      // far below strength: numbers first, so nothing extravagant
+      const d = c.warships < fleetTarget * 0.5 ? cheapestWarship(ctx) ?? pickWarship(ctx, c, 8) : pickWarship(ctx, c, 99);
+      const st = d ? designStats(ctx, d.id) : null;
+      if (!d || !st || !canAffordShip(st.upkeep)) break;
+      const inc = playerIncome(state, pid);
+      const reserve = inc.net >= 5 ? 20 : 60;
+      if (me.credits - reserve < st.cost * 2) break;
+      // deliver where the fleet gathers if we can: the yard nearest a front, else the best yard
+      let yard = yardsBest[0];
+      let bestD = Infinity;
+      for (const s of yardsBest) {
+        const dist = borderDistance(ctx, s) + (threatened[s.id] ? -10 : 0);
+        if (dist < bestD) { bestD = dist; yard = s; }
+      }
+      if (!enqueue(state, yard.id, 'ship', d.id)) break;
+      const q = yard.colony!.queue;
+      const item = q[q.length - 1];
+      if (!rushItem(state, yard.id, item.id)) { q.pop(); break; }
+      mem.counters.rushes += 1;
+      c.warships++; c.byDesign[d.id] = (c.byDesign[d.id] ?? 0) + 1; c.shipUpkeep += st.upkeep;
+    }
+  }
+
+  runRush(ctx, threatened, c.warships < fleetTarget ? (c.warships < fleetTarget * 0.6 ? 2 : 1) : atWar ? 1 : 0);
+  // buying things out may have emptied queues: never leave one idle
+  fillQueues();
+
 }
 
 function pickBuilding(
   ctx: Ctx, s: StarSystem, y: { credits: number; production: number; research: number }, net: number, threat: number,
-  border: number, wantYard: boolean, noYards: boolean, dysonHere: boolean,
+  border: number, wantYard: boolean, noYards: boolean, dysonHere: boolean, incomeBottleneck: boolean, shortOfShips: boolean,
 ): string | null {
   const { prof } = ctx;
   const opts = buildOptions(ctx.state, s.id);
-  const creditNeed = net < 0 ? 3 : net < 4 ? 1.8 : net > 25 ? 0.5 : 1;
+  const creditNeed = net < 0 ? 3 : incomeBottleneck ? 2.4 : net < 4 ? 1.8 : shortOfShips ? 1.6 : net > 40 ? 0.6 : 1;
   const frugal = net < 1 ? 0.4 : 1;
+  const hubYield = BUILDINGS.trade_hub?.yields?.credits ?? 5;
   let best: string | null = null;
   let bestScore = 0.4;
   // how many platforms this colony should end up with — slots are kept free for them
@@ -297,10 +370,11 @@ function pickBuilding(
           : 3 * prof.wProduction * (dysonHere || forge ? 2 : 1) * dim * frugal;
         break;
       case 'research_lab':
-        score = 3 * prof.wResearch * dim * frugal;
+        // a research-minded faction keeps stacking labs; others get diminishing returns
+        score = 3 * prof.wResearch * (prof.wResearch >= 2 ? 1 / (1 + 0.2 * have) : dim) * frugal;
         break;
       case 'trade_hub':
-        score = 2.75 * prof.wCredits * creditNeed * dim;
+        score = 0.55 * hubYield * prof.wCredits * creditNeed * dim;
         break;
       case 'shipyard':
         score = noYards ? 50 : wantYard && y.production >= 4 ? 6 : 0;
@@ -311,7 +385,7 @@ function pickBuilding(
         if (net < 0 && !(threat > 0 && have === 0)) want = 0; // cannot pay for what we have
         if (have < want) {
           const capital = s.colony?.isCapital && have === 0 && ctx.turn >= 20 ? 2 : 1;
-          score = threat > 0 ? 30 : front ? 9 / (1 + 0.4 * have) : net >= 2 ? ((ctx.pers === 'turtle' ? 5.5 : 3.6) * capital) / (1 + 0.5 * have) : 0;
+          score = threat > 0 ? 30 : front ? 9 / (1 + 0.4 * have) : net >= 2 ? ((ctx.pers === 'turtle' ? 7 : 5.2) * capital) / (1 + 0.5 * have) : 0;
         }
         break;
       }
@@ -358,10 +432,10 @@ function scrapCandidate(ctx: Ctx, c: Census): Id | null {
   return null;
 }
 
-/** Spend spare credits finishing the things that matter most right now. */
-function runRush(ctx: Ctx, threatened: Record<Id, number>, atWar: boolean): void {
+/** Spend spare credits finishing the things that matter most right now — above all, warships when the fleet is short. */
+function runRush(ctx: Ctx, threatened: Record<Id, number>, wantShips: number): void {
   const { state, me, pid } = ctx;
-  for (let n = 0; n < 3; n++) {
+  for (let n = 0; n < 4; n++) {
     const income = playerIncome(state, pid);
     const reserve = income.net >= 5 ? 15 : income.net >= 0 ? 40 : 60 + 5 * -income.net;
     const spare = me.credits - reserve;
@@ -369,27 +443,41 @@ function runRush(ctx: Ctx, threatened: Record<Id, number>, atWar: boolean): void
     let best: { sys: Id; item: Id; cost: number } | null = null;
     let bestPrio = 0;
     for (const s of ctx.mySystems) {
-      const item = s.colony?.queue[0];
-      if (!item || item.kind === 'project') continue;
-      const cost = rushCost(state, s.id, item.id);
-      if (!(cost <= spare) || cost <= 0) continue;
+      const queue = s.colony?.queue ?? [];
       const prod = colonyYields(state, s.id).production;
-      const turnsLeft = prod > 0 ? (item.cost - item.progress) / prod : 99;
-      if (turnsLeft <= 1.01) continue;
-      const st = item.kind === 'ship' ? designStats(ctx, item.ref) : null;
-      let prio = 0;
-      if (threatened[s.id] && (item.ref === 'defence_platform' || (st && st.weapons.length > 0 && st.hullId !== 'scout'))) prio = 100;
-      else if (item.ref === 'defence_platform' && ctx.enemies.length > 0) prio = 55;
-      else if (st?.canColonise && ctx.turn < 80) prio = ctx.pers === 'coloniser' ? 80 : 60;
-      else if (item.kind === 'building' && prod < 4) prio = item.ref === 'trade_hub' && income.net < 3 ? 70 : 50;
-      else if (atWar && st && st.weapons.length > 0 && st.hullId !== 'scout') prio = 40;
-      else if (item.kind === 'building' && item.ref === 'trade_hub' && income.net < 3) prio = 45;
-      else if (turnsLeft > 3 && me.credits > reserve + 60) prio = 20;
-      if (prio <= 0) continue;
-      prio += Math.min(9, turnsLeft / 3) - cost / 1000;
-      if (prio > bestPrio) { bestPrio = prio; best = { sys: s.id, item: item.id, cost }; }
+      for (let qi = 0; qi < queue.length; qi++) {
+        const item = queue[qi];
+        if (item.kind === 'project') continue;
+        const st = item.kind === 'ship' ? designStats(ctx, item.ref) : null;
+        const warship = !!st && st.weapons.length > 0 && st.hullId !== 'scout';
+        // only the head of a queue is worth buying out — except warships, which are bought wherever they wait
+        if (qi > 0 && !warship) continue;
+        const cost = rushCost(state, s.id, item.id);
+        if (!(cost > 0) || !Number.isFinite(cost)) continue;
+        const turnsLeft = prod > 0 ? (item.cost - item.progress) / prod : 99;
+        if (qi === 0 && turnsLeft <= 1.01) continue;
+        let prio = 0;
+        if (threatened[s.id] && (item.ref === 'defence_platform' || warship)) prio = 100;
+        else if (item.ref === 'defence_platform' && ctx.enemies.length > 0) prio = 68;
+        else if (item.ref === 'defence_platform' && income.net > 30) prio = 47;
+        else if (ctx.prof.wResearch >= 2 && (item.ref === 'research_lab' || item.ref === 'research_institute')) prio = 52; // credits into science
+        else if (st?.canColonise && ctx.turn < 80) prio = ctx.pers === 'coloniser' ? 80 : ctx.pers === 'scientist' ? 70 : wantShips > 1 ? 58 : 60;
+        else if (item.kind === 'building' && prod < 3) prio = 72; // a colony that cannot build anything by itself
+        else if (item.kind === 'building' && prod < 5) prio = item.ref === 'trade_hub' && income.net < 3 ? 70 : 50;
+        else if (item.kind === 'building' && item.ref === 'trade_hub' && income.net < 3) prio = 48;
+        else if (wantShips > 0 && warship && income.net - (st?.upkeep ?? 0) >= -1) prio = wantShips > 1 ? 66 : 45;
+        else if (turnsLeft > 3 && me.credits > reserve + 60) prio = 20;
+        // short of ships: credits are being saved for hulls, not spent on conveniences
+        if (wantShips > 0 && prio < 45) continue;
+        if (prio <= 0) continue;
+        prio += Math.min(9, turnsLeft / 3) - cost / 1000;
+        if (warship) prio += Math.max(-8, (300 - cost) / 25); // the cheapest hull first: numbers matter
+        // an unaffordable warship at the top of the list means: save up for it (emergencies excepted)
+        if (cost > spare && !(warship && wantShips > 1 && prio > bestPrio)) continue;
+        if (prio > bestPrio) { bestPrio = prio; best = { sys: s.id, item: item.id, cost }; }
+      }
     }
-    if (!best) return;
+    if (!best || best.cost > spare) return;
     if (!rushItem(state, best.sys, best.item)) return;
     ctx.mem.counters.rushes += 1;
   }
