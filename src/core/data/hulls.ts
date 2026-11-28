@@ -8,7 +8,7 @@ export const HULLS: Record<HullId, HullDef> = {
     description: 'Fast, fragile explorer with excellent sensors.',
   },
   frigate: {
-    id: 'frigate', name: 'Frigate', size: 2, hull: 86, armour: 6, shields: 6, speed: 4, tacticalSpeed: 4,
+    id: 'frigate', name: 'Frigate', size: 2, hull: 82, armour: 6, shields: 6, speed: 4, tacticalSpeed: 4,
     sensorRange: 2, evasion: 12, weaponSlots: 2, utilitySlots: 1, cost: 60, upkeep: 2, starting: true,
     description: 'Cheap, nimble warship. The backbone of early fleets.',
   },
