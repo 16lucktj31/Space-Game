@@ -27,7 +27,7 @@ export const BUILDING_LIST: BuildingDef[] = LIST;
 
 export const PROJECTS: Record<ProjectId, ProjectDef> = {
   dyson_sphere: {
-    id: 'dyson_sphere', name: 'Dyson Sphere', cost: 2500,
+    id: 'dyson_sphere', name: 'Dyson Sphere', cost: 1800,
     description: 'Enclose a star to harvest its entire output. Completing it wins a Science victory.',
   },
 };

@@ -68,7 +68,7 @@ describe('tech tree data', () => {
   });
 
   it('costs fit their era', () => {
-    const band: Record<Era, [number, number]> = { chemical: [30, 70], fusion: [120, 260], antimatter: [350, 650], exotic: [800, 1400] };
+    const band: Record<Era, [number, number]> = { chemical: [30, 70], fusion: [90, 200], antimatter: [200, 400], exotic: [400, 700] };
     for (const t of TECH_LIST) {
       if (t.id === FINAL_TECH) continue;
       expect(t.cost, t.id).toBeGreaterThanOrEqual(band[t.era][0]);
@@ -340,7 +340,7 @@ describe('research logic', () => {
   it('a focused science path is long but reachable', () => {
     const state = makeState();
     const total = chainCost(state.players[0], 'dyson_theory');
-    expect(total).toBeGreaterThan(6000);
-    expect(total).toBeLessThan(11000);
+    expect(total).toBeGreaterThan(3500);
+    expect(total).toBeLessThan(7000);
   });
 });

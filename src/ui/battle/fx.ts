@@ -197,7 +197,7 @@ export class Fx {
     // nudge apart from texts that were just spawned at the same spot
     let yy = y;
     for (let pass = 0; pass < 6; pass++) {
-      const clash = this.texts.some((t) => this.now - t.t0 < 420 && Math.abs(t.x - x) < 34 && Math.abs(t.y - yy) < 15);
+      const clash = this.texts.some((t) => this.now - t.t0 < 900 && Math.abs(t.x - x) < 40 && Math.abs(t.y - yy) < 15);
       if (!clash) break;
       yy -= 17;
     }

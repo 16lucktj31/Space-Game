@@ -224,3 +224,8 @@
   .bt-hint { min-height: 26px; padding: 3px 12px; }
   .bt-controls { padding: 5px 12px; }
 }
+
+/* The battle screen is fully opaque: no need to blur the (still animating) galaxy map underneath. */
+.screen-battle { backdrop-filter: none; isolation: isolate; }
+.screen-battle .panel { backdrop-filter: none; }
+.screen-battle .bt-modal-wrap { backdrop-filter: none; }

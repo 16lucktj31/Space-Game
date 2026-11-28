@@ -147,7 +147,7 @@ describe('slots and counts', () => {
     enqueue(state, 'home0', 'building', 'mine');
     expect(countBuilding(sys, 'mine')).toBe(1);
     expect(countBuilding(sys, 'mine', true)).toBe(2);
-    expect(platformCount(sys)).toBe(2);
+    expect(platformCount(sys)).toBe(3); // two built + the capital's free home-guard platform
     expect(platformCount(addSystem(state, { q: 0, r: 0 }))).toBe(0);
   });
 });

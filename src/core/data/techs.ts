@@ -30,10 +30,14 @@ export const BRANCHES: { id: Branch; name: string }[] = [
 /** The capstone tech that unlocks the Dyson Sphere. */
 export const FINAL_TECH: TechId = 'dyson_theory';
 
+const ERA_COST_SCALE: Record<Era, number> = { chemical: 1, fusion: 0.75, antimatter: 0.6, exotic: 0.5 };
+
 function tech(
   id: TechId, name: string, era: Era, branch: Branch, cost: number, prereqs: TechId[],
   unlocks: TechDef['unlocks'], description: string, bonus?: TechDef['bonus'],
 ): TechDef {
+  // Pacing pass (from playtests): later eras were out of reach before games ended, so their costs are scaled down.
+  cost = Math.max(10, Math.round((cost * ERA_COST_SCALE[era]) / 5) * 5);
   const t: TechDef = { id, name, era, branch, cost, prereqs, unlocks, description };
   if (bonus) t.bonus = bonus;
   return t;

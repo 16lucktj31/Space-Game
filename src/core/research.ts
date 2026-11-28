@@ -24,6 +24,8 @@ interface ResearchExt {
   progress: Record<number, Record<TechId, number>>;
   /** true once the "pick some research" reminder has been shown (reset when research is chosen) */
   reminded: Record<number, boolean>;
+  /** overflow points kept when a tech finishes with nothing queued; spent on the next tech */
+  spare?: Record<number, number>;
 }
 
 function ext(state: GameState): ResearchExt {
@@ -262,7 +264,10 @@ export function processResearch(state: GameState, pid: PlayerId, points: number)
     return;
   }
   if (!(points > 0)) return;
-  r.progress += points;
+  const e2 = ext(state);
+  const spare = e2.spare?.[pid] ?? 0;
+  if (spare > 0 && e2.spare) e2.spare[pid] = 0;
+  r.progress += points + spare;
   let guard = TECH_LIST.length + 1;
   while (r.current && guard-- > 0) {
     const tech = TECHS[r.current];
@@ -274,6 +279,7 @@ export function processResearch(state: GameState, pid: PlayerId, points: number)
     complete(state, player, tech, true);
     applyPlan(state, player, r.queue);
     if (r.current) r.progress += overflow;
+    else if (overflow > 0) (ext(state).spare ??= {})[pid] = overflow;
   }
 }
 

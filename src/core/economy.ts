@@ -108,6 +108,8 @@ export function captureSystem(state: GameState, systemId: Id, newOwner: PlayerId
   });
   colony.isCapital = false;
   sys.owner = newOwner;
+  // the loser knows who took it, even if they can no longer see the hex
+  if (state.players[oldOwner]) state.players[oldOwner].systemIntel[sys.id] = { owner: newOwner, turn: state.turn };
 
   const loser = state.players[oldOwner];
   if (loser && loser.capitalSystemId === systemId) {
@@ -178,7 +180,8 @@ export function countBuilding(system: StarSystem, id: BuildingId, includeQueued?
 /** Number of defence platforms that will fight for this system. */
 export function platformCount(system: StarSystem): number {
   if (!system.colony) return 0;
-  let n = 0;
+  // every capital has a free "home guard" platform so a single raider cannot end a faction
+  let n = system.colony.isCapital ? 1 : 0;
   for (const b of system.colony.buildings) if (BUILDINGS[b]?.platform) n++;
   return n;
 }
