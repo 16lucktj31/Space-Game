@@ -42,7 +42,7 @@ vi.mock('../src/core/diplomacy', async (orig) => ({
 }));
 
 import { BUILDINGS, PROJECTS } from '../src/core/data/buildings';
-import { computeStats } from '../src/core/designs';
+import { computeStats, starterDesigns } from '../src/core/designs';
 import { addAttitude } from '../src/core/diplomacy';
 import {
   bankruptTurns, buildOptions, CAPITAL_YIELDS, captureSystem, colonyYields, countBuilding, dequeue, enqueue,
@@ -510,31 +510,32 @@ describe('processEconomy — repairs', () => {
     ship.armour = 0;
     return ship;
   };
-  // frigate: hull 60, armour 35 → pool 95
+  // read live numbers from the design so balance tuning never breaks these tests
+  const FR = computeStats(starterDesigns(0).find((d) => d.id === 'p0-frigate')!);
+  const POOL = FR.hull + FR.armour;
+  const step = (rate: number) => Math.max(1, Math.round(POOL * rate));
   it('repairs 25% at a shipyard colony, hull first', () => {
     const ship = damaged({ q: -3, r: 0 });
     processEconomy(state, 0);
-    expect(ship.hull).toBe(10 + Math.round(95 * 0.25));
+    expect(ship.hull).toBe(10 + step(0.25));
     expect(ship.armour).toBe(0);
   });
   it('repairs 10% at a colony without a shipyard, plus the tech bonus', () => {
     const sys = addSystem(state, { q: 0, r: 0 }, { owner: 0 });
     const ship = damaged(sys.hex);
     processEconomy(state, 0);
-    expect(ship.hull).toBe(10 + Math.round(95 * 0.1));
+    expect(ship.hull).toBe(10 + step(0.1));
     bonuses({ repairRate: 0.1 });
     processEconomy(state, 0);
-    expect(ship.hull).toBe(10 + Math.round(95 * 0.1) + 19);
+    expect(ship.hull).toBe(10 + step(0.1) + step(0.2));
   });
   it('spills from hull into armour and caps at the maximum', () => {
     const ship = damaged({ q: -3, r: 0 });
-    ship.hull = 50;
-    processEconomy(state, 0); // +24 → 10 hull, 14 armour
-    expect(ship).toMatchObject({ hull: 60, armour: 14 });
-    processEconomy(state, 0);
-    expect(ship).toMatchObject({ hull: 60, armour: 35 });
-    processEconomy(state, 0);
-    expect(ship).toMatchObject({ hull: 60, armour: 35 });
+    ship.hull = FR.hull - 10;
+    processEconomy(state, 0); // 10 to hull, the rest to armour
+    expect(ship).toMatchObject({ hull: FR.hull, armour: Math.min(FR.armour, step(0.25) - 10) });
+    for (let i = 0; i < 6; i++) processEconomy(state, 0);
+    expect(ship).toMatchObject({ hull: FR.hull, armour: FR.armour });
   });
   it('does not repair in deep space or at foreign colonies without repair drones', () => {
     const a = damaged({ q: 0, r: 0 });
@@ -544,13 +545,15 @@ describe('processEconomy — repairs', () => {
     expect(b.hull).toBe(10);
   });
   it('repair drones work anywhere and stack with colonies', () => {
-    addDesign(state, 0, 'p0-medic', 'destroyer', [], ['repair_1']); // hull 100, armour 40 → pool 140
+    addDesign(state, 0, 'p0-medic', 'destroyer', [], ['repair_1']);
+    const M = computeStats({ hullId: 'destroyer', weapons: [], utilities: ['repair_1'] });
+    const mp = M.hull + M.armour;
     const away = damaged({ q: 0, r: 0 }, 'p0-medic');
     const docked = damaged({ q: -3, r: 0 }, 'p0-medic');
     state.players[0].credits = 1000;
     processEconomy(state, 0);
-    expect(away.hull).toBe(10 + Math.round(140 * 0.06));
-    expect(docked.hull).toBe(10 + Math.round(140 * 0.31));
+    expect(away.hull).toBe(10 + Math.round(mp * M.repair));
+    expect(docked.hull).toBe(10 + Math.round(mp * (0.25 + M.repair)));
   });
   it('only repairs the player being processed', () => {
     const theirs = shipsOf(state, addFleet(state, 1, { q: 3, r: 0 }, ['p1-frigate']))[0];

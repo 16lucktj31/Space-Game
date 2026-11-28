@@ -24,6 +24,8 @@ export interface CardView {
   waiting?: string | null;
   /** show the "Skip tutorial" link */
   skippable: boolean;
+  /** a one-off tip rather than a tutorial step (smaller, different badge) */
+  tip?: boolean;
 }
 
 export interface Placement {
@@ -46,6 +48,8 @@ export interface Placement {
 
 export interface Coach {
   show(view: CardView): void;
+  /** replace the "how to get there" help text */
+  setMissing(nodes: Node[]): void;
   place(p: Placement): void;
   /** swap the card to a short success state ("Nice!") */
   celebrate(text: string): void;
@@ -68,6 +72,7 @@ export function createCoach(layer: HTMLElement, on: { next(): void; skip(): void
   const ring = h('div', { class: 'tut-ring hidden' });
   const extraRings: HTMLElement[] = [];
 
+  const badge = h('span', { class: 'tut-badge', text: 'Guide' });
   const title = h('h3', { class: 'tut-title' });
   const counter = h('span', { class: 'tut-counter mono' });
   const body = h('div', { class: 'tut-body' });
@@ -83,7 +88,7 @@ export function createCoach(layer: HTMLElement, on: { next(): void; skip(): void
     tickText);
   const card = h('div', { class: 'panel tut-card hidden', attrs: { role: 'dialog', 'aria-live': 'polite', 'aria-label': 'Tutorial' } },
     arrow,
-    h('div', { class: 'tut-head' }, h('span', { class: 'tut-badge', text: 'Guide' }), title, counter),
+    h('div', { class: 'tut-head' }, badge, title, counter),
     body, missing, showMeBtn, waiting,
     h('div', { class: 'tut-foot' }, skipBtn, h('span', { class: 'grow' }), nextBtn),
     tick);
@@ -135,11 +140,15 @@ export function createCoach(layer: HTMLElement, on: { next(): void; skip(): void
       nextBtn.textContent = view.next ?? '';
       skipBtn.classList.toggle('hidden', !view.skippable);
       card.classList.remove('done');
+      card.classList.toggle('is-tip', !!view.tip);
+      badge.textContent = view.tip ? 'Tip' : 'Guide';
       // restart the entrance animation
       card.classList.remove('pop'); void card.offsetWidth; card.classList.add('pop');
       lastKey = '';
       measureAt = 0;
     },
+
+    setMissing(nodes) { setChildren(missing, nodes); measureAt = 0; lastKey = ''; },
 
     celebrate(text) {
       tickText.textContent = text;

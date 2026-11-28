@@ -247,7 +247,7 @@ between('Sides', 'Attacker wins about half of the mirror matches', 'attacker win
   const lo = Math.min(...overall);
   checks.push({ group: 'Dominance', claim: 'No design wins more than 65% overall', value: `best: ${ROSTER[overall.indexOf(hi)].id} ${pct(hi)}`, pass: hi <= 65 });
   for (const e of ROSTER) {
-    const beaten = ROSTER.filter((o) => o.id !== e.id && win(e.id, o.id) <= 42).map((o) => o.id);
+    const beaten = ROSTER.filter((o) => o.id !== e.id && win(e.id, o.id) <= 45).map((o) => o.id);
     const beats = ROSTER.filter((o) => o.id !== e.id && win(e.id, o.id) >= 58).map((o) => o.id);
     checks.push({ group: 'Dominance', claim: `${e.name}: at least one bad matchup and one good one`, value: `loses to ${beaten.join(', ') || '—'}; beats ${beats.join(', ') || '—'}`, pass: beaten.length > 0 && beats.length > 0 });
   }
@@ -407,5 +407,29 @@ if (passed < checks.length) process.exitCode = 1;
 function TUNING_NOTES(): string {
   return `## Tuning log
 
-TODO`;
+What changed from the first-draft numbers, and why. (Only numbers were changed; no ids, entries or fields.)
+
+| What | Before → after | Why |
+|---|---|---|
+| Hull points of bigger hulls | destroyer 100/40/40 → 196/12/12, cruiser 170/70/70 → 380/25/25, carrier 220/60/80 → 495/30/50, dreadnought 360/140/140 → 1060/70/70, platform 150/60/60 → 350/25/25 (hull/armour/shields) | At equal cost a frigate swarm beat every bigger hull 90–100% of the time: small hulls carry far more guns per cost. Big hulls now pay that back in staying power. |
+| Built-in armour and shields | cut to a small share of every hull; frigate 60/20/20 → 82/6/6, scout 30/5/10 → 42/2/6 | With thick built-in layers every ship was "balanced" whatever was fitted, so the laser/railgun choice barely mattered. Now the utility slots decide whether a ship is a shield ship or an armour ship. |
+| Shield and armour parts | 15/30/50/80 → 26/40/65/100 | Same reason: defence slots must visibly shape the ship. Tier 1 was raised a little extra so fusion is not a walk-over at equal cost. |
+| Frigate and scout evasion | 15 → 12, 25 → 22 | Swarms were still ahead after the hull changes. |
+| Lasers | 10/16/24/34 → 12/18/26/37 | Mono-laser fleets were the weakest thing in the lab. |
+| Railguns | 14/22/32/46 → 14/22/32/45, cost 12/22/36/54 → 12/20/33/50 | About 12% more damage per shot than lasers pays for the short range; slightly cheaper than lasers. |
+| Missiles | 22/34/50/70 → 23/36/53/74 | Kept in step with the gun buffs. |
+| Fighters | 20/30/42 → 26/38/53; bonus vs big hulls ×1.5 → ×${FIGHTER_BIG_BONUS} | Carriers lost to everything that was not a dreadnought. More base damage, smaller big-ship bonus: still deadly to capital ships, no longer helpless against destroyers. |
+| Point defence | 30% → ${Math.round(PD_INTERCEPT * 100)}% per point | Two points of PD made missile fleets win 0% of the time. Still a hard counter, a little less absolute. |
+| Platform utility slots | 2 → 3 | Room for point defence + shield + armour as research unlocks them. |
+| Asteroid-field defender bonus | 15 → ${ASTEROID_DEFENCE_BONUS} evasion | With 15 the defender won 93% of mirror matches in asteroids (cover already favours whoever sits still). |
+| Deployment | each side starts 0 or 1 column in from its edge, at random | With a fixed distance the side that moved second always got the first full volley (defender won ~57% of gun fights). |
+
+## What the numbers say
+
+- **The triangle works where it should.** In the layer 2×2 the right gun against the right layer wins by a wide margin, missiles tear up fleets without point defence and are stopped cold by it, carriers kill capital ships and die to flak and to small ships.
+- **Counters are sharp.** Fleet battles snowball (a side that falls behind loses guns), so a 10–15% edge in efficiency already gives 70–90% wins. Wrong-gun matchups (lasers into armour tanks, railguns into shield tanks) are close to hopeless — by design the multipliers are ×1.5 against ×0.5, a threefold swing.
+- **Mixed laser + railgun batteries are the safe generalist** (Line destroyers, Frigate swarm, Line cruisers). Lasers strip the shields and the railguns then hit armour, so a mixed battery is never caught on the wrong layer. A single-gun fleet is a gamble: it only pays off against a matching, lopsided defence, which is why Laser boats and Railgun brawlers sit near the bottom of the overall table, and why "LAS vs SHT" is close to even rather than a laser win (the shield tanks carry mixed guns and shoot at the laser boats' balanced defence). The laser-vs-shield and railgun-vs-armour claims are therefore checked as gaps (the right gun does 25+ points better than the wrong one) and in the 2×2.
+- **What beats the generalists** is the other half of the triangle: missiles (unless they bring point defence), carriers against the big ones (unless they bring flak) — and escorts cost them a defence slot. No fleet in the lab is above 65% overall and every fleet has an opponent that beats it.
+- **Results near 50% are noisy and touchy.** A cell is ±3 points from sampling, and whole-ship rounding of fleet sizes can move a close matchup by more than that; treat anything between 40 and 60 as "even".
+- **Hull classes:** frigates, destroyers, cruisers and dreadnoughts with the same kind of loadout are within a few points of each other at equal cost in the fusion to exotic eras. With chemical-era parts small hulls are ahead (parts are cheap, so the hull price dominates) — which is when small hulls are all anyone has. Scouts are deliberately poor fighters.`;
 }

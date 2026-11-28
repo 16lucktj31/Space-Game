@@ -31,7 +31,7 @@ const TIP_MAX_MS = 30000;
 const TOPBAR = 52;
 
 /** Panels the card should keep off, and that can hide a map hex. */
-const OBSTACLES = ['#colony-panel', '#fleet-panel', '.end-turn-wrap', '#minimap', '.victory-pop'];
+const OBSTACLES = ['#colony-panel', '#fleet-panel', '.end-turn-wrap', '#minimap', '.victory-pop', '#notifications'];
 
 export function initTutorial(ui: UI): void {
   let stop: (() => void) | null = null;
@@ -72,6 +72,8 @@ function startSession(ui: UI): (() => void) | null {
   /** the current action step was already done on arrival and is shown as plain information instead */
   let asInfo = false;
   let mem: Record<string, unknown> = {};
+  /** which "how to get there" text the card currently shows ('' = none) */
+  let missingWhy = '';
   let tip: Tip | null = null;
   let tipSince = 0;
 
@@ -94,8 +96,14 @@ function startSession(ui: UI): (() => void) | null {
 
   // ───────────────────────────── geometry ─────────────────────────────
   const rectOf = (el: Element): Rect => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+  let obstacleCache: Rect[] = [];
+  let obstacleAt = -1;
   const obstacleRects = (): Rect[] => {
+    const now = performance.now();
+    if (now - obstacleAt < 30) return obstacleCache; // measured once per frame, used many times
+    obstacleAt = now;
     const out: Rect[] = [];
+    obstacleCache = out;
     for (const sel of OBSTACLES) { const el = shown(sel); if (el) out.push(rectOf(el)); }
     return out;
   };
@@ -113,8 +121,6 @@ function startSession(ui: UI): (() => void) | null {
     const rad = hexRadius(hex);
     if (pt.x < rad + 4 || pt.x > window.innerWidth - rad - 4 || pt.y < TOPBAR + rad + 4 || pt.y > window.innerHeight - rad - 4) return false;
     for (const o of obstacleRects()) if (inside(o, pt.x, pt.y, rad * 0.6)) return false;
-    const notes = shown('#notifications');
-    if (notes && inside(rectOf(notes), pt.x, pt.y)) return false;
     return true;
   }
 
@@ -180,11 +186,11 @@ function startSession(ui: UI): (() => void) | null {
     coach.show({
       title: step.title,
       body: step.body(c),
-      missing: step.missing ? step.missing(c) : null,
+      missing: null,
       counter: `${step.n} / ${TOTAL}`,
       next: step.next ?? (asInfo ? 'Next' : null),
       waiting: step.next || asInfo ? null : step.waiting ?? null,
-      skippable: true,
+      skippable: index < STEPS.length - 1,
     });
   }
 
@@ -200,6 +206,7 @@ function startSession(ui: UI): (() => void) | null {
       if (i < 0) i = 0;
       mem = {};
       asInfo = false;
+      missingWhy = '';
       index = i;
       step = STEPS[i];
       const c = context();
@@ -282,7 +289,7 @@ function startSession(ui: UI): (() => void) | null {
       tip = t;
       tipSince = performance.now();
       e.tips.push(t.id);
-      coach.show({ title: t.title, body: t.body(c), counter: null, next: 'Got it', skippable: false });
+      coach.show({ title: t.title, body: t.body(c), counter: null, next: 'Got it', skippable: false, tip: true });
       ui.audio.play('notify');
       return;
     }
@@ -324,7 +331,11 @@ function startSession(ui: UI): (() => void) | null {
     try {
       if (mode === 'steps' && step) {
         const base: Placement = { target: null, prefer: step.prefer, dock: step.dock ?? 'bottom', veil: step.veil };
-        const pl = resolve(step.target?.(c), base);
+        const res = step.target?.(c);
+        const why = res?.missing ? (typeof res.missing === 'string' ? res.missing : 'missing') : '';
+        if (why !== missingWhy) { missingWhy = why; coach.setMissing(why && step.missing ? step.missing(c, why) : []); }
+        const pl = resolve(res, base);
+        pl.missing = !!why && !!step.missing;
         pl.extras = step.extras ? step.extras(c).map(rectOf) : [];
         coach.place(pl);
       } else if (mode === 'tips' && tip) {

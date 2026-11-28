@@ -29,8 +29,8 @@ export interface Ctx {
 export type TargetSpec = { el: Element; clip?: Element | null } | { hex: Hex };
 export interface TargetResult {
   t: TargetSpec | null;
-  /** the real target is not there: show the step's `missing` help */
-  missing?: boolean;
+  /** the real target is not there: show the step's `missing` help (a string picks which help text) */
+  missing?: boolean | string;
 }
 
 export interface Step {
@@ -39,7 +39,7 @@ export interface Step {
   n: number;
   title: string;
   body(c: Ctx): Node[];
-  missing?(c: Ctx): Node[];
+  missing?(c: Ctx, why: string): Node[];
   waiting?: string;
   /** label of the Next button: makes this an information-only step */
   next?: string;
@@ -98,6 +98,9 @@ const fleetSnapshot = (c: Ctx): string => myFleets(c).map((f) => `${f.id}@${key(
 /** A dark, reachable hex a few steps away from the fleet — preferably one the player can see right now. */
 function exploreTarget(c: Ctx, fleet: Fleet): Hex | null {
   const cached = c.mem.explore as { fleet: string; from: string; hex: Hex } | undefined;
+  // searching is not free: after a miss, look again only a couple of times per second
+  const now = performance.now();
+  if (!cached && typeof c.mem.exploreMiss === 'number' && now - c.mem.exploreMiss < 400) return null;
   if (cached && cached.fleet === fleet.id && cached.from === key(fleet.hex) && !c.me.explored[key(cached.hex)] && c.hexInView(cached.hex)) return cached.hex;
   let best: Hex | null = null;
   let bestScore = -Infinity;
@@ -112,6 +115,7 @@ function exploreTarget(c: Ctx, fleet: Fleet): Hex | null {
   }
   if (best && !findPath(c.g, fleet.id, best)) best = null;
   c.mem.explore = best ? { fleet: fleet.id, from: key(fleet.hex), hex: best } : undefined;
+  c.mem.exploreMiss = best ? undefined : now;
   return best;
 }
 
@@ -158,13 +162,10 @@ export const STEPS: Step[] = [
   {
     id: 'colony', n: 4, title: 'Your colony', waiting: 'Click something in the list to build it.', praise: 'Building!', prefer: ['left'],
     hints: ['queue-added'],
-    body: (c) => {
-      const mine = shown('#build-options .opt[data-ref="mine"]:not(.disabled)');
-      return [
-        p('Every turn a colony makes ', res('credits', 'Credits'), ' (money), ', res('production', 'Production'), ' (builds things) and ', res('research', 'Research'), ' (new technology).'),
-        p('Let’s put it to work. ', b('Click '), b(mine ? 'Asteroid Mine' : 'an item'), ' in this list to add it to the build queue.'),
-      ];
-    },
+    body: () => [
+      p('Every turn a colony makes ', res('credits', 'Credits'), ' (money), ', res('production', 'Production'), ' (builds things) and ', res('research', 'Research'), ' (new technology).'),
+      p('Let\u2019s put it to work. ', b('Click an item'), ' in this list to add it to the build queue \u2014 an ', b('Asteroid Mine'), ' is a good start.'),
+    ],
     missing: () => [p('The colony panel is closed. ', b('Left-click your home star'), ' to open it again.')],
     target: (c) => {
       const panel = shown('#colony-panel');
@@ -172,7 +173,9 @@ export const STEPS: Step[] = [
       if (!panel || !own) return { t: c.capital ? { hex: c.capital.hex } : null, missing: true };
       const clip = panel.querySelector('.cp-scroll');
       const opt = shown('#build-options .opt[data-ref="mine"]:not(.disabled)') ?? shown('#build-options .opt:not(.disabled)') ?? shown('#build-options');
-      if (opt && !c.mem.scrolled) { c.mem.scrolled = true; try { opt.scrollIntoView({ block: 'nearest' }); } catch { /* not essential */ } }
+      // bring the suggestion into view once per layout (window size / tab) — never fight the player's own scrolling
+      const layout = `${window.innerWidth}x${window.innerHeight}|${panel.querySelector('#build-tabs .tab.active')?.getAttribute('data-tab') ?? ''}`;
+      if (opt && c.mem.scrolled !== layout) { c.mem.scrolled = layout; try { opt.scrollIntoView({ block: 'nearest' }); } catch { /* not essential */ } }
       return { t: opt ? { el: opt, clip } : { el: panel } };
     },
     skip: (c) => !c.capital || !c.capital.colony,
@@ -244,14 +247,16 @@ export const STEPS: Step[] = [
     enter: (c) => { c.mem.fleets = fleetSnapshot(c); },
     body: () => [
       p('The lit-up hexes show how far this ship can fly ', b('this turn'), '.'),
-      p(b('Right-click'), ' a dark hex far away — like the one in the ring — to send it there. Long trips carry on by themselves every turn.'),
+      p(b('Right-click'), ' a dark hex far away — the ring marks a good one — to send it there. Long trips carry on by themselves every turn.'),
     ],
-    missing: () => [p('No ship is selected. ', b('Left-click'), ' one of your scouts first.')],
+    missing: (_c, why) => (why === 'zoom'
+      ? [p('No dark hexes in view. ', b('Zoom out'), ' with the scroll wheel, then right-click a dark hex.')]
+      : [p('No ship is selected. ', b('Left-click'), ' one of your scouts first.')]),
     target: (c) => {
       const f = selectedOwnFleet(c);
       if (!f) { const any = scoutFleet(c); return { t: any ? { hex: any.hex } : null, missing: true }; }
       const hex = exploreTarget(c, f);
-      return { t: hex ? { hex } : null };
+      return hex ? { t: { hex } } : { t: null, missing: 'zoom' };
     },
     skip: (c) => myFleets(c).length === 0,
     done: (c) => typeof c.mem.fleets === 'string' && c.mem.fleets !== fleetSnapshot(c),
